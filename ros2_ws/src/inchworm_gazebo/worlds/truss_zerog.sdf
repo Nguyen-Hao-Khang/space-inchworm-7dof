@@ -1,0 +1,95 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="truss_zerog">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <!-- Orbital microgravity environment: g = 0 m/s^2 -->
+    <gravity>0 0 0</gravity>
+    <magnetic_field>0 0 0</magnetic_field>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-forcetorque-system" name="gz::sim::systems::ForceTorque"/>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+      <direction>-0.5 0.2 -0.8</direction>
+    </light>
+
+    <!-- Modular 3D orthogonal space truss with horizontal + vertical faces (90-deg corner) -->
+    <model name="truss_structure">
+      <static>true</static>
+      <link name="truss_link">
+        <!-- Horizontal truss rails (z = 0, y = 0 and y = 0.5) -->
+        <visual name="rail_h1">
+          <pose>1.0 0.0 -0.02 0 1.5707963 0</pose>
+          <geometry><cylinder><radius>0.02</radius><length>2.2</length></cylinder></geometry>
+          <material><ambient>0.4 0.45 0.5 1</ambient><diffuse>0.5 0.55 0.6 1</diffuse></material>
+        </visual>
+        <collision name="rail_h1_col">
+          <pose>1.0 0.0 -0.02 0 1.5707963 0</pose>
+          <geometry><cylinder><radius>0.02</radius><length>2.2</length></cylinder></geometry>
+        </collision>
+
+        <visual name="rail_h2">
+          <pose>1.0 0.5 -0.02 0 1.5707963 0</pose>
+          <geometry><cylinder><radius>0.02</radius><length>2.2</length></cylinder></geometry>
+          <material><ambient>0.4 0.45 0.5 1</ambient><diffuse>0.5 0.55 0.6 1</diffuse></material>
+        </visual>
+        <collision name="rail_h2_col">
+          <pose>1.0 0.5 -0.02 0 1.5707963 0</pose>
+          <geometry><cylinder><radius>0.02</radius><length>2.2</length></cylinder></geometry>
+        </collision>
+
+        <!-- Vertical truss rails (x = 2.0, 90-deg corner transition) -->
+        <visual name="rail_v1">
+          <pose>2.02 0.0 1.1 0 0 0</pose>
+          <geometry><cylinder><radius>0.02</radius><length>2.2</length></cylinder></geometry>
+          <material><ambient>0.4 0.45 0.5 1</ambient><diffuse>0.5 0.55 0.6 1</diffuse></material>
+        </visual>
+        <collision name="rail_v1_col">
+          <pose>2.02 0.0 1.1 0 0 0</pose>
+          <geometry><cylinder><radius>0.02</radius><length>2.2</length></cylinder></geometry>
+        </collision>
+
+        <visual name="rail_v2">
+          <pose>2.02 0.5 1.1 0 0 0</pose>
+          <geometry><cylinder><radius>0.02</radius><length>2.2</length></cylinder></geometry>
+          <material><ambient>0.4 0.45 0.5 1</ambient><diffuse>0.5 0.55 0.6 1</diffuse></material>
+        </visual>
+        <collision name="rail_v2_col">
+          <pose>2.02 0.5 1.1 0 0 0</pose>
+          <geometry><cylinder><radius>0.02</radius><length>2.2</length></cylinder></geometry>
+        </collision>
+
+        <!-- Protruding obstacle strut at (1.2, -0.5, 0..1.2) -->
+        <visual name="obstacle_strut_1">
+          <pose>1.2 -0.5 0.6 0 0 0</pose>
+          <geometry><cylinder><radius>0.02</radius><length>1.2</length></cylinder></geometry>
+          <material><ambient>0.8 0.2 0.2 1</ambient><diffuse>0.9 0.25 0.25 1</diffuse></material>
+        </visual>
+        <collision name="obstacle_strut_1_col">
+          <pose>1.2 -0.5 0.6 0 0 0</pose>
+          <geometry><cylinder><radius>0.02</radius><length>1.2</length></cylinder></geometry>
+        </collision>
+
+        <!-- Anchor socket visual markers (A0, A1, A2, B1, B2) -->
+        <visual name="socket_A0"><pose>0.0 0.0 0.0 0 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.02</length></cylinder></geometry><material><diffuse>0.1 0.8 0.2 1</diffuse></material></visual>
+        <visual name="socket_A1"><pose>0.8 0.5 0.0 0 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.02</length></cylinder></geometry><material><diffuse>0.1 0.8 0.2 1</diffuse></material></visual>
+        <visual name="socket_A2"><pose>1.6 0.0 0.0 0 0 0</pose><geometry><cylinder><radius>0.05</radius><length>0.02</length></cylinder></geometry><material><diffuse>0.1 0.8 0.2 1</diffuse></material></visual>
+        <visual name="socket_B1"><pose>2.0 0.5 0.9 0 1.5707963 0</pose><geometry><cylinder><radius>0.05</radius><length>0.02</length></cylinder></geometry><material><diffuse>0.1 0.8 0.2 1</diffuse></material></visual>
+        <visual name="socket_B2"><pose>2.0 0.0 2.0 0 1.5707963 0</pose><geometry><cylinder><radius>0.05</radius><length>0.02</length></cylinder></geometry><material><diffuse>0.1 0.8 0.2 1</diffuse></material></visual>
+      </link>
+    </model>
+  </world>
+</sdf>

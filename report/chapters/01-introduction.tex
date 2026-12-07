@@ -1,0 +1,69 @@
+\section{Giới thiệu}
+\label{sec:introduction}
+
+\subsection{Bối cảnh}
+
+Bảo trì, lắp ráp và chế tạo ngay trên quỹ đạo ngày càng phụ thuộc vào các cánh tay robot vừa với được xa, vừa thao tác được tinh. Giá trị của loại robot này đã được kiểm chứng bằng bay thực tế, tiêu biểu là các thí nghiệm thao tác phản lực bằng không trên vệ tinh thử nghiệm ETS-VII \cite{yoshida2001zero}; thành tựu của lĩnh vực được tổng kết trong \cite{yoshida2009achievements}, còn các hướng công nghệ phục vụ dịch vụ trên quỹ đạo được khảo sát trong \cite{floresabad2014review}. Tuy vậy, một cánh tay gắn cố định vào một vị trí chỉ phủ được phần nhỏ của một giàn trạm vũ trụ. Muốn làm việc trên toàn bộ kết cấu, cánh tay phải tự di chuyển dọc theo nó.
+
+Robot \emph{sâu đo} (\emph{inchworm}) giải quyết yêu cầu này bằng cách biến chính cánh tay thành đôi chân. Mỗi đầu của cánh tay có một cơ cấu kẹp (\emph{grapple}). Tại mỗi thời điểm, một đầu bám vào ổ neo trên giàn và đóng vai trò đế, đầu còn lại với tới ổ neo kế tiếp; khi đầu tự do đã bám chắc, hai đầu đổi vai trò cho nhau và chu trình lặp lại như con sâu đo bò trên cành. Ý tưởng này đã được nghiên cứu từ đầu thập niên 1990 với các cánh tay tự di động trên giàn \cite{xu1994modeling,nechyba1994sm}, và nay đã có sản phẩm thương mại: robot IN2 của GITAI là cánh tay bảy bậc tự do dài hai mét, nặng khoảng năm mươi ki-lô-gam \cite{gitai2023in2}. Đề tài này lấy các thông số công bố của robot đó làm mốc tham chiếu.
+
+Việc di chuyển theo kiểu này đặt ra ba khó khăn mà các cánh tay đế cố định thông thường không gặp.
+
+Khó khăn thứ nhất nằm ở \emph{động học đổi đế}. Vì đế luân phiên giữa hai đầu, các bài toán động học thuận, động học ngược và Jacobian phải được phát biểu được từ cả hai phía. Nếu mỗi phía dùng một bộ thông số riêng, mô hình rất dễ lệch nhau đúng vào khoảnh khắc đổi đế, khi cả hai đầu cùng bám vào giàn và mọi sai lệch hình học biến thành ứng suất. Với một cánh tay đối xứng, cùng một mô hình có thể phục vụ cả hai hướng, và Chương~\ref{sec:method} chứng minh điều này.
+
+Khó khăn thứ hai là \emph{phản lực tại ổ neo}. Trong vi trọng lực, cánh tay không phải gánh trọng lượng bản thân, nhưng mỗi lần tăng tốc hay giảm tốc, quán tính của nó vẫn đẩy một lực và một mô-men vào ổ neo. Các nghiên cứu về robot không gian chủ yếu quan tâm đến đế tự do, nơi phản lực làm lệch tư thế của vệ tinh chủ \cite{umetani1989resolved,papadopoulos1991nature,dubowsky1993kinematics}, và khái niệm không gian rỗng phản lực (\gls{rns}) tận dụng bậc tự do dư để triệt nhiễu đó \cite{nenchev2013reaction}. Với robot sâu đo, đế bám cứng vào giàn nên không còn tư thế đế để bảo vệ; thứ cần quan tâm là tải mà ổ neo và kết cấu giàn phải chịu.
+
+Khó khăn thứ ba là \emph{lập kế hoạch bước đi trong không gian ba chiều}: robot phải chọn dãy ổ neo và tư thế cánh tay ở mỗi bước sao cho không va chạm và không rơi vào vùng kỳ dị. Các bộ lập kế hoạch cho robot leo giàn hiện có chủ yếu tối ưu số bước, độ dài đường đi hoặc các chỉ số hình học \cite{gu2018optimal,chen2016multi,dai2023three}.
+
+Cánh tay bảy khớp có một điểm thuận lợi: nó dư một bậc tự do so với tác vụ sáu chiều (vị trí và hướng của đầu mút), nên luôn tồn tại một chuyển động tự do của khuỷu không làm đầu mút dịch chuyển. Bậc tự do dư này có thể được dùng để tránh kỳ dị, tránh vật cản hoặc giảm phản lực, và các khung điều khiển dựa trên quy hoạch toàn phương (\gls{qp}) cho phép cân bằng đồng thời những mục tiêu đó cùng các ràng buộc về khớp và mô-men \cite{kanoun2011kinematic,escande2014hierarchical,saab2013dynamic}. Đề tài khai thác khả năng này cho bài toán đặc thù của robot sâu đo.
+
+\subsection{Phát biểu bài toán}
+
+Xét robot sâu đo bảy bậc tự do đối xứng với các thông số nêu ở Chương~\ref{sec:hardware}, hoạt động trong môi trường không trọng lực. Giàn là một lưới trực giao các ổ neo có bước lưới cỡ một mét, trên đó có thể có vật cản. Cho tập ổ neo cùng vị trí và hướng tiếp cận, ổ neo xuất phát, ổ neo đích, tập vật cản và cấu hình khớp ban đầu, bài toán yêu cầu tìm dãy ổ neo nối ổ neo xuất phát với ổ neo đích và quỹ đạo khớp cho từng bước, trong đó mỗi bước gồm nhả đầu tự do, chuyển nó tới ổ neo kế tiếp, kẹp lại và đổi đế.
+
+Lời giải phải thỏa bốn nhóm điều kiện. Đầu kẹp phải vào đúng ổ neo với sai số vị trí và sai số hướng trong dung sai của đặc tả (cỡ milimét và nửa độ). Mọi khớp phải nằm trong giới hạn vị trí, tốc độ và mô-men. Cánh tay không được chạm vật cản. Và trạng thái động học phải liên tục khi đổi đế. Trong số các lời giải khả thi, chất lượng được đánh giá chủ yếu bằng lực đỉnh truyền vào ổ neo, kèm tỉ lệ kẹp thành công, độ thao tác tối thiểu, khoảng hở tối thiểu và thời gian giải.
+
+Điểm làm bài toán này khác một bài toán lập kế hoạch đường đi thuần hình học là chất lượng của lời giải còn phụ thuộc vào một đại lượng động lực học, phản lực tại ổ neo, mà các bộ lập kế hoạch bước đi hiện có thường không đưa vào hàm mục tiêu.
+
+\subsection{Mục tiêu và yêu cầu của đề tài}
+
+Đề tài đặt ra năm mục tiêu, được liệt kê cùng chương đáp ứng trong Bảng~\ref{tab:objectives}.
+
+\begin{table}[H]
+\centering
+\caption{Mục tiêu của đề tài và chương báo cáo tương ứng.}
+\label{tab:objectives}
+\begin{tabularx}{\linewidth}{cXl}
+\toprule
+\textbf{STT} & \textbf{Mục tiêu} & \textbf{Chương} \\
+\midrule
+1 & Khảo sát tài liệu và xây dựng mô hình toán cho động học đổi đế hai chiều và động lực học ngược trong vi trọng lực của robot hai đầu kẹp đối xứng & 2, 4 \\
+2 & Xây dựng mô hình robot đối xứng và môi trường mô phỏng không trọng lực có đầu kẹp tháo rời và cảm biến lực--mô-men trên giàn ba chiều & 3 \\
+3 & Cài đặt và so sánh ba bộ giải: \gls{dls} cơ sở, không gian rỗng theo độ thao tác, và \gls{qp} toàn thân có xét phản lực kèm bộ lập kế hoạch bước đi & 4 \\
+4 & Đánh giá định lượng trên tập kịch bản giàn ba chiều có hạt giống cố định, kèm kiểm định thống kê và bảng, hình sinh tự động từ nhật ký & 5 \\
+5 & Hoàn thiện báo cáo khoa học dựa trên dữ liệu thực nghiệm và tài liệu đã kiểm chứng & 1--6 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Câu hỏi nghiên cứu}
+
+Bốn câu hỏi nghiên cứu, ký hiệu CH1 đến CH4, gắn với các thí nghiệm E1 đến E3 của đặc tả nhiệm vụ. Câu hỏi thứ nhất (thí nghiệm E1) hỏi liệu một mô hình động học duy nhất có đủ chính xác cho cả hai đế hay không, nghĩa là sai số vị trí đầu mút khi đổi đế có nhỏ hơn một micrômét và Jacobian có tuân theo hệ thức chuyển đổi đế đã chứng minh hay không. Câu hỏi thứ hai (thí nghiệm E2) so sánh phương pháp \gls{qp} có xét phản lực, ký hiệu M3, với \gls{dls} cơ sở M1 và phương pháp không gian rỗng theo độ thao tác M2, xem lực đỉnh tại ổ neo và tỉ lệ kẹp thành công thay đổi ra sao trên toàn bộ tập kịch bản. Câu hỏi thứ ba, cũng được trả lời bằng thí nghiệm E2, hỏi phần cải thiện của M3 nếu có đến từ số hạng phản lực hay từ bộ lập kế hoạch bước đi; để tách hai nguồn này, đề tài chạy thêm biến thể M3-R0 (bỏ số hạng phản lực) và M3-SH (dùng bước đi ngắn nhất). Câu hỏi thứ tư (thí nghiệm E3) kiểm tra độ tin cậy của phản lực tính bằng thuật toán Newton--Euler đệ quy (\gls{rnea}) bằng cách đối chiếu với cảm biến lực--mô-men trong bộ mô phỏng vật lý Gazebo trên một tập con kịch bản.
+
+Các câu trả lời, nêu tóm tắt ở đây và trình bày đầy đủ ở Chương~\ref{sec:experiments}, như sau. Với CH1, phép đổi đế chính xác đến sai số làm tròn số học cỡ $10^{-15}$, thấp hơn ngưỡng đặc tả chín bậc độ lớn. Với CH2, M3 giảm lực đỉnh tại ổ neo so với M1 và M2 với mức giảm trung vị ghép cặp $16{,}9\%$, nhưng mức giảm này nhỏ ở lớp phẳng và địa hình chật và lớn ở lớp chuyển mặt, còn tỉ lệ ghép nối thành công không đổi một cách phát hiện được. Với CH3, số hạng phản lực là thành phần đóng góp rõ ràng ở hai lớp phẳng và địa hình chật, còn tác dụng riêng của bộ lập kế hoạch chưa đủ số liệu để xác lập. Với CH4, phép đối chiếu với Gazebo chưa đạt ngưỡng $10\%$ của đặc tả: chỉ một trong mười kịch bản đạt.
+
+\subsection{Đóng góp}
+
+Ở giai đoạn đặc tả, đề tài có bốn đóng góp. Về mô hình, đề tài chỉ ra rằng với cấu hình bảy khớp đối xứng có hai đoạn tay bằng nhau và độ lệch đầu kẹp bằng nhau, chuỗi nhìn từ đầu B có đúng hàm động học thuận của chuỗi nhìn từ đầu A khi đảo thứ tự các khớp; Jacobian và độ thao tác Yoshikawa cũng chuyển qua phép đổi đế theo một hệ thức đóng (Mệnh đề~\ref{prop:swap} và~\ref{prop:jac}, Chương~\ref{sec:method}). Về động lực học, lực và mô-men tại ổ neo được chứng minh bằng tốc độ biến thiên động lượng của hệ, vì vậy tuyến tính theo gia tốc khớp, và không gian rỗng phản lực của chuỗi bám neo chỉ có một chiều (Mệnh đề~\ref{prop:momentum}). Về điều khiển, đề tài xây dựng bài toán \gls{qp} lồi chặt có xét phản lực cùng các ràng buộc khớp, mô-men và khoảng hở, kèm nghiệm đóng cho trường hợp ưu tiên chặt dùng làm chuẩn kiểm thử bộ giải (Mệnh đề~\ref{prop:limit}). Về phương pháp luận, đề tài định trước chỉ tiêu chính, bổ sung hai biến thể quy kết M3-R0 và M3-SH, và dùng kiểm định Wilcoxon có hiệu chỉnh Holm, kiểm định McNemar và khoảng tin cậy bootstrap để mọi so sánh đều có thể kiểm tra lại.
+
+Về thực nghiệm, đề tài đóng góp một so sánh có kiểm soát giữa năm cấu hình trên sáu mươi kịch bản (Mục~\ref{subsec:e-e2}), trong đó các phép so sánh đã định trước cho thấy mức giảm lực đỉnh nhất quán nhưng không đồng đều giữa các lớp kịch bản, cùng cái giá về độ thao tác và độ chính xác cuối bước. Đề tài cũng báo cáo trung thực một kết quả chưa đạt, phép đối chiếu với bộ mô phỏng vật lý (Mục~\ref{subsec:e-e3}), kèm phân tích cho thấy chuỗi đo của một cảm biến cần được kiểm tra. Về hệ thống, đề tài để lại một môi trường mô phỏng tái lập được và một giao diện bản sao số kiêm tay cầm dạy điểm (Mục~\ref{subsec:h-hitl}).
+
+\subsection{Phạm vi và giới hạn}
+
+Đề tài nằm trọn trong mô phỏng: mô hình hóa robot đối xứng theo thông số công bố của GITAI IN2, cài đặt động học đổi đế và \gls{rnea} bằng Pinocchio, mô phỏng vi trọng lực bằng ROS 2 Jazzy và Gazebo Harmonic, rồi so sánh các phương pháp trên tập kịch bản giàn ba chiều. Một phần mở rộng tùy chọn là camera cổ tay và dẫn hướng thị giác theo mã AprilTag cho bước kẹp cuối.
+
+Đề tài không chế tạo phần cứng thật, không mô hình hóa tính đàn hồi của khớp và hộp giảm tốc sóng biến dạng (\emph{harmonic drive}), không xét động lực học của đế tự do vì giả thiết ổ neo cứng và cố định, và không xét phối hợp nhiều robot. Khối lượng phân bố trên các khâu là giả định danh định (chỉ tổng khối lượng lấy theo bảng thông số), nên giá trị tuyệt đối của phản lực không áp dụng trực tiếp cho robot thật; kết luận của báo cáo chỉ nhằm so sánh tương đối giữa các phương pháp trên cùng một bộ tham số.
+
+\subsection{Cấu trúc báo cáo}
+
+Phần còn lại của báo cáo được tổ chức theo trình tự từ nền tảng đến kiểm chứng. Chương~\ref{sec:background} trình bày cơ sở lý thuyết và các công trình liên quan, kết thúc bằng khoảng trống nghiên cứu mà đề tài nhắm tới. Chương~\ref{sec:hardware} mô tả kiến trúc hệ thống và mô hình mô phỏng. Chương~\ref{sec:method} trình bày phương pháp, từ động học đổi đế và động lực học đến ba bộ giải M1, M2, M3 và bộ lập kế hoạch bước đi. Chương~\ref{sec:experiments} báo cáo thiết kế thí nghiệm và kết quả, còn Chương~\ref{sec:conclusion} thảo luận, nêu các hạn chế và hướng phát triển.

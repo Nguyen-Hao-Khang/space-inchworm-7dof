@@ -1,0 +1,20 @@
+\begin{table}[htbp]
+\centering
+\caption{Thí nghiệm E2: kết quả trên 60 kịch bản. Mỗi ô là trung vị và khoảng tin cậy bootstrap $95\%$ trong ngoặc vuông, tính trên mọi kịch bản kể cả các lượt chạy không thành công; riêng tỉ lệ thành công là tỉ lệ kèm khoảng Wilson $95\%$.}
+\label{tab:e2_main_metrics}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Chỉ tiêu} & \textbf{M1} & \textbf{M2} & \textbf{M3} & \textbf{M3-R0} & \textbf{M3-SH} \\
+\midrule
+Tỉ lệ ghép nối thành công (\%) & 90,0 [79,9; 95,3] & 91,7 [81,9; 96,4] & 90,0 [79,9; 95,3] & 95,0 [86,3; 98,3] & 86,7 [75,8; 93,1] \\
+Lực đỉnh $\max_t\lVert\mathbf{F}_{\mathrm{base}}\rVert$ (N) & 41,6 [24,9; 123,9] & 41,6 [24,9; 125,9] & 38,8 [19,3; 62,6] & 53,5 [46,3; 64,8] & 49,8 [32,4; 79,6] \\
+Mô-men đỉnh $\max_t\lVert\mathbf{M}_{\mathrm{base}}\rVert$ (N$\cdot$m) & 27,1 [20,0; 111,4] & 27,1 [20,0; 109,9] & 30,0 [17,4; 57,7] & 57,9 [46,2; 63,9] & 45,6 [25,9; 65,9] \\
+Độ thao tác nhỏ nhất $w_{\min}$ & 0,463 [0,321; 0,619] & 0,470 [0,321; 0,619] & 0,467 [0,368; 0,511] & 0,427 [0,285; 0,477] & 0,476 [0,455; 0,511] \\
+Khoảng hở nhỏ nhất $d_{\min}$ (mm) & 347 [302; 368] & 343 [302; 368] & 346 [319; 365] & 348 [320; 368] & 344 [317; 360] \\
+Mức sử dụng mô-men lớn nhất & 0,073 [0,054; 0,254] & 0,073 [0,054; 0,224] & 0,078 [0,045; 0,108] & 0,126 [0,101; 0,161] & 0,098 [0,068; 0,121] \\
+Thời gian giải trung bình mỗi chu kỳ (ms) & 0,19 [0,18; 0,19] & 0,40 [0,39; 0,41] & 1,55 [1,53; 1,57] & 1,55 [1,54; 1,57] & 1,56 [1,54; 1,58] \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

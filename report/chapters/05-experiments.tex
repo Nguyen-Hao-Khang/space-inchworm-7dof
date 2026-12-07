@@ -1,0 +1,298 @@
+\section{Thực nghiệm và đánh giá}
+\label{sec:experiments}
+
+Các chương trước đã xây dựng mô hình và phương pháp; chương này kiểm tra chúng. Việc kiểm tra gồm hai phần có tính chất khác nhau. Phần thiết kế (Mục~\ref{subsec:e-design} đến~\ref{subsec:e-stats}) quy định trước, và không thay đổi sau khi thấy kết quả, thí nghiệm nào được chạy, trên kịch bản nào, đo bằng chỉ tiêu nào và so sánh bằng phép kiểm định nào. Phần kết quả (Mục~\ref{subsec:e-e1} đến~\ref{subsec:e-threats}) trình bày số liệu của ba thí nghiệm E1, E2 và E3 và trả lời các câu hỏi nghiên cứu của Chương~\ref{sec:introduction}. Các bảng kết quả và hình được sinh tự động từ nhật ký thô; các con số trong lời văn lấy từ cùng tệp kết quả, và những phép tính bổ sung ngoài bảng (hiệu số ghép cặp theo lớp, phân loại thất bại) do một tập lệnh riêng đi kèm mã nguồn thực hiện. Kết quả không hoàn toàn thuận lợi cho phương pháp đề xuất, và chương này nêu rõ chỗ nào phương pháp có lợi, chỗ nào không, và chỗ nào số liệu chưa đủ để kết luận.
+
+\subsection{Thiết lập thực nghiệm}
+\label{subsec:e-design}
+
+\subsubsection{Ba thí nghiệm và các câu hỏi nghiên cứu}
+
+Ba thí nghiệm được thiết kế để mỗi câu hỏi nghiên cứu có đúng một nơi trả lời (Bảng~\ref{tab:e-map}). Thí nghiệm E1 kiểm tra nền tảng toán học: nếu phép đổi đế không chính xác thì mọi so sánh phía sau đều thiếu cơ sở. Thí nghiệm E2 là phép so sánh chính giữa các phương pháp trên tập kịch bản giàn ba chiều. Thí nghiệm E3 kiểm tra xem lực mà phương pháp dùng để tối ưu có phải lực mà một bộ mô phỏng vật lý độc lập cũng ghi nhận hay không.
+
+\begin{table}[H]
+\centering
+\caption{Thí nghiệm, môi trường chạy và câu hỏi nghiên cứu tương ứng.}
+\label{tab:e-map}
+\small
+\begin{tabularx}{\linewidth}{llXl}
+\toprule
+\textbf{Thí nghiệm} & \textbf{Môi trường} & \textbf{Nội dung} & \textbf{Câu hỏi} \\
+\midrule
+E1 & Lõi mô phỏng nhanh & Độ chính xác và tính liên tục của phép đổi đế & CH1 \\
+E2 & Lõi mô phỏng nhanh & So sánh các phương pháp và các biến thể quy kết trên toàn bộ kịch bản & CH2, CH3 \\
+E3 & Gazebo Harmonic & Đối chiếu lực tại ổ neo giữa động lực học ngược và cảm biến mô phỏng & CH4 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Tập kịch bản}
+
+Tập kịch bản dùng để báo cáo gồm sáu mươi trường hợp chia đều cho ba lớp, mỗi lớp hai mươi trường hợp với hạt giống liên tiếp (Bảng~\ref{tab:h-truss}). Lớp thứ nhất, di chuyển phẳng, là tình huống đơn giản nhất: robot đi nhiều bước trên một mặt giàn phẳng với vài vật cản rải rác. Lớp thứ hai, chuyển mặt vuông góc, buộc robot đi qua góc giữa hai mặt giàn, nơi cánh tay phải đổi hướng tiếp cận ổ neo; Hình~\ref{fig:e-truss} minh họa hình học này. Lớp thứ ba, địa hình chật, đặt nhiều thanh và mô-đun nhô ra sát lộ trình, nên chỉ những dáng khuỷu thích hợp mới giữ được khoảng hở. Sự đa dạng này nhằm kiểm tra phương pháp ở cả những nơi tiêu chí hình học dễ thỏa lẫn những nơi nó thật sự bị thử thách.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth]{fig_truss_trajectory_3d.pdf}
+\caption{Sơ đồ minh họa giàn có góc $90^\circ$, thanh vật cản và dãy ổ neo của một hành trình đa bước. Đây là hình minh họa hình học, không phải kết quả của một lượt chạy cụ thể.}
+\label{fig:e-truss}
+\end{figure}
+
+Mỗi kịch bản được xác định đầy đủ bởi hạt giống: ổ neo xuất phát và đích, bước lưới, vị trí và kích thước vật cản đều sinh từ hạt giống bằng một bộ sinh không có trạng thái ẩn, nên hai lần chạy cùng hạt giống cho hai tệp kịch bản trùng từng byte. Cả năm cấu hình phương pháp chạy trên đúng cùng một tệp kịch bản, với cùng trạng thái ban đầu, ổ neo và vật cản. Với sáu mươi kịch bản và năm cấu hình, thí nghiệm E2 gồm ba trăm lượt chạy.
+
+\paragraph{Tách tập hiệu chỉnh khỏi tập báo cáo.} Các trọng số của bài toán \gls{qp} và của hàm chi phí bước đi (Mục~\ref{subsec:m-qp} và~\ref{subsec:m-gait}) phải được chọn bằng cách thử, và nếu việc thử diễn ra trên chính các kịch bản dùng để báo cáo thì kết quả sẽ lạc quan một cách giả tạo: trọng số đã ``thấy'' đáp án. Để tránh rò rỉ này, đề tài dùng một tập hiệu chỉnh riêng gồm hai mươi kịch bản với hạt giống từ $100$ đến $119$, không giao với dải $0$--$59$ của tập báo cáo. Việc chọn trọng số chỉ dùng tập hiệu chỉnh; sau khi chốt, các giá trị được ghi vào một tệp cấu hình và giữ nguyên trong suốt quá trình chạy tập báo cáo. Không trọng số nào được chỉnh lại sau khi bắt đầu chạy tập này.
+
+\subsubsection{Các cấu hình so sánh}
+
+Năm cấu hình được so sánh đã mô tả ở Bảng~\ref{tab:m-methods}. M1 là mốc cơ sở, chỉ có \gls{dls} và bước đi ngắn nhất. M2 thêm chuyển động theo độ thao tác trong không gian rỗng. M3 là phương pháp đề xuất, gồm bài toán \gls{qp} có xét phản lực và bộ lập kế hoạch theo độ thao tác. Hai biến thể còn lại tách đóng góp của M3: M3-R0 giữ mọi thứ nhưng đặt trọng số phản lực bằng không, còn M3-SH giữ mọi thứ nhưng dùng bước đi ngắn nhất. Nhờ vậy chênh lệch giữa M3 và từng biến thể đo riêng tác dụng của một thành phần.
+
+\subsubsection{Tham số chạy và môi trường tính toán}
+
+Thí nghiệm E2 chạy trong lõi mô phỏng nhanh với chu kỳ điều khiển $10\,\mathrm{ms}$. Mỗi bước đi kéo dài $4{,}5\,\mathrm{s}$ theo quỹ đạo đầu mút nội suy, cộng thêm $0{,}8\,\mathrm{s}$ (tám mươi chu kỳ) để hệ ổn định trước khi kiểm tra ghép nối. Một lượt chạy được coi là thành công khi đồng thời thỏa ba điều kiện: mọi chu kỳ của bài toán giải mức khớp đều khả thi, sai số tư thế cuối mỗi bước không vượt $1\,\mathrm{mm}$ về vị trí và $0{,}5^\circ$ về hướng, và khoảng cách nhỏ nhất tới vật cản luôn dương. Bảng~\ref{tab:e-run} liệt kê các tham số đã đóng băng sau hiệu chỉnh. Các giá trị này khác với giá trị khởi tạo ở Bảng~\ref{tab:m-weights}, vì Bảng~\ref{tab:m-weights} là điểm xuất phát của quá trình hiệu chỉnh.
+
+\begin{table}[H]
+\centering
+\caption{Tham số của thí nghiệm E2 sau khi hiệu chỉnh trên tập hạt giống $100$--$119$.}
+\label{tab:e-run}
+\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{Thành phần} & \textbf{Giá trị đã đóng băng} \\
+\midrule
+Bài toán \gls{qp} (M3) & $\mathbf{W}_T=10^{4}\mathbf{I}_6$; $w_R=3$, $F_{\mathrm{ref}}=M_{\mathrm{ref}}=10$; $w_D=1{,}5$, $\mathbf{K}_d=4\,\mathbf{I}_7$; $w_M=0{,}1$; $\rho_c=\rho_\tau=10^{4}$; $\xi=0{,}1\,\mathrm{m/s}$; $d_i=0{,}10\,\mathrm{m}$, $d_s=0{,}02\,\mathrm{m}$; hệ số hiệu chỉnh tư thế $64$ và tắt dần $16$; gia tốc khớp tối đa $5\,\mathrm{rad/s^2}$ \\
+Phương pháp M1, M2 & $\lambda_{\max}=0{,}05$, ngưỡng độ thao tác $w_0=0{,}01$, hệ số hiệu chỉnh tư thế $20$; riêng M2 có $k_0=1$ \\
+Chi phí cung của bộ lập kế hoạch (4.13) & $c_0=1$, $\alpha_L=1$, $\alpha_w=0{,}5$, $\alpha_q=0{,}1$, $\alpha_c=5$ \\
+Độ phân giải của bộ lập kế hoạch & $4$ giá trị góc xoay khuỷu và $6$ mẫu mỗi cung (xem Mục~\ref{subsec:e-threats}) \\
+Chu kỳ điều khiển; thời lượng bước & $10\,\mathrm{ms}$; $4{,}5\,\mathrm{s}$ cộng $0{,}8\,\mathrm{s}$ ổn định \\
+Dung sai thành công & $1\,\mathrm{mm}$, $0{,}5^\circ$; khoảng hở nhỏ nhất dương \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Môi trường phần mềm được ghi tự động vào một tệp kèm kết quả (Bảng~\ref{tab:e-env}). Tệp này không ghi kiểu bộ xử lý và dung lượng bộ nhớ, nên báo cáo không nêu các thông tin đó; vì vậy thời gian giải ở Mục~\ref{subsec:e-e2} chỉ có ý nghĩa so sánh tương đối giữa các phương pháp trên cùng một máy chứ không phải số đo tuyệt đối.
+
+\begin{table}[H]
+\centering
+\caption{Môi trường phần mềm của các thí nghiệm, trích từ tệp ghi tự động kèm kết quả.}
+\label{tab:e-env}
+\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{Thành phần} & \textbf{Phiên bản} \\
+\midrule
+Hệ điều hành & Linux $6{,}18$ (nhân dành cho WSL2), kiến trúc x86\_64, glibc $2{,}39$ \\
+Python, NumPy, SciPy & $3{,}12{,}3$; $2{,}5{,}5$; $1{,}18{,}1$ \\
+Pinocchio, OSQP & $4{,}1{,}0$; $1{,}1{,}3$ \\
+Matplotlib & $3{,}11{,}2$ \\
+Gazebo Harmonic (E3) & Chạy không giao diện đồ họa, cấu hình như Mục~\ref{subsec:h-sim} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Chỉ tiêu đánh giá}
+\label{subsec:e-metrics}
+
+Chỉ tiêu được chia thành chính và phụ để tránh tình trạng chọn con số đẹp sau khi đã thấy dữ liệu. Chỉ tiêu chính được định trước là tỉ lệ ghép nối thành công và lực đỉnh tại ổ neo. Lý do chọn lực đỉnh là vật lý: kết cấu giàn và ổ cắm bị giới hạn bởi tải lớn nhất mà chúng chịu được, không phải bởi tải trung bình, nên một phương pháp có lực trung bình thấp nhưng thỉnh thoảng tạo xung lớn không giúp ích cho kết cấu. Tỉ lệ ghép nối thành công đóng vai trò ràng buộc: giảm lực bằng cách bỏ dở nhiệm vụ không phải là cải thiện. Các chỉ tiêu phụ mô tả cái giá phải trả hoặc lợi ích đi kèm, và được liệt kê cùng chỉ tiêu chính ở Bảng~\ref{tab:e-metrics}.
+
+\begin{table}[H]
+\centering
+\caption{Các chỉ tiêu đánh giá.}
+\label{tab:e-metrics}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{4.0cm}Xl}
+\toprule
+\textbf{Chỉ tiêu} & \textbf{Định nghĩa} & \textbf{Vai trò} \\
+\midrule
+Tỉ lệ ghép nối thành công & Phần trăm kịch bản thỏa đồng thời ba điều kiện thành công nêu ở Mục~\ref{subsec:e-design} & Chính \\
+Lực đỉnh tại ổ neo & Giá trị lớn nhất theo thời gian của chuẩn lực tại ổ neo trên toàn quỹ đạo & Chính \\
+Mô-men đỉnh tại ổ neo & Tương tự, cho chuẩn mô-men & Phụ \\
+Độ thao tác nhỏ nhất & Mức gần kỳ dị nhất dọc quỹ đạo; bất biến qua phép đổi đế & Phụ \\
+Giá trị suy biến nhỏ nhất & Của Jacobian đã chuẩn hóa đơn vị theo mét & Phụ \\
+Khoảng hở nhỏ nhất & Khoảng cách gần nhất giữa mặt viên nang của khâu và vật cản & Phụ \\
+Xung phản lực & Tích phân theo thời gian của chuẩn lực và chuẩn mô-men trên toàn hành trình & Phụ \\
+Mức sử dụng mô-men & Tỉ số lớn nhất giữa mô-men khớp và giới hạn mô-men; không được vượt một & Phụ \\
+Số bước và tổng thời gian & Số bước đi và thời lượng mô phỏng & Phụ \\
+Thời gian giải & Thời gian tính cho mỗi chu kỳ, báo cáo trung bình, trung vị và phân vị $99$; mục tiêu không vượt chu kỳ điều khiển & Phụ \\
+Tỉ lệ kích hoạt biến bù & Phần trăm chu kỳ có ít nhất một biến bù dương; chỉ cho các cấu hình dùng \gls{qp} & Phụ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Chỉ tiêu độ thao tác nhỏ nhất đi kèm giá trị suy biến nhỏ nhất của Jacobian đã chuẩn hóa vì hai đại lượng này mang thông tin khác nhau: độ thao tác bất biến qua phép đổi đế nhưng phụ thuộc đơn vị chiều dài, còn giá trị suy biến nhỏ nhất thì ngược lại (Mục~\ref{subsec:m-kin}). Báo cáo cả hai cho phép nhận ra trường hợp một phương pháp chỉ ``đẹp'' ở một trong hai thước đo.
+
+\subsection{Quy trình kiểm định thống kê}
+\label{subsec:e-stats}
+
+Quy trình thống kê cũng được cố định trước khi chạy. Mọi so sánh đều ghép cặp theo kịch bản: hai phương pháp được so trên cùng hạt giống, cùng ổ neo xuất phát và đích, nên sự khác nhau giữa các kịch bản không bị lẫn vào kết quả so sánh.
+
+Với các chỉ tiêu liên tục như lực đỉnh, đề tài dùng phép kiểm định hạng dấu Wilcoxon hai phía \cite{wilcoxon1945individual} trên hiệu số từng cặp. Phép kiểm định này không giả định hiệu số phân bố chuẩn, một giả định kém an toàn với đại lượng đỉnh thường lệch phải. Có năm so sánh được định trước: M1 với M2, M2 với M3, M1 với M3, M3 với M3-R0 và M3 với M3-SH. Vì chạy năm phép kiểm định cùng lúc làm tăng khả năng thấy kết quả có ý nghĩa do ngẫu nhiên, các giá trị $p$ được hiệu chỉnh theo phương pháp Holm trong từng chỉ tiêu, với mức ý nghĩa $0{,}05$. Kích thước hiệu ứng được báo cáo bằng hệ số tương quan hạng nhị phân $r_{\mathrm{rb}}$, dương khi phương pháp đứng trước có giá trị lớn hơn. Với một kịch bản mà một trong hai phương pháp không hoàn thành, hiệu số của chỉ tiêu liên tục không có nghĩa, nên kịch bản đó bị loại khỏi phép kiểm định của chỉ tiêu ấy; số cặp còn lại và số cặp có hiệu số khác không được ghi trong bảng. Hệ quả của quy tắc này, sẽ được bàn ở các mục sau, là phép kiểm định chỉ nói về các kịch bản mà cả hai phương pháp đều xử lý được.
+
+Với chỉ tiêu nhị phân là thành công hay thất bại, đề tài dùng phép kiểm định McNemar chính xác trên các cặp kết quả ghép, chỉ xét những cặp mà hai phương pháp cho kết quả khác nhau, và dùng khoảng tin cậy Wilson mức $95\%$ cho tỉ lệ thành công của từng phương pháp. Với trung vị và hiệu số trung vị ghép cặp, khoảng tin cậy bootstrap bách phân vị mức $95\%$ được tính bằng một vạn lần lấy mẫu lại với hạt giống cố định, vì với cỡ mẫu hai mươi đến sáu mươi, công thức giải tích cho khoảng tin cậy của trung vị kém tin cậy. Toàn bộ các so sánh đã chạy, kể cả những so sánh không có ý nghĩa, đều xuất hiện trong bảng kết quả, để không ai chỉ nêu các so sánh có lợi.
+
+\subsection{Thí nghiệm E1: độ chính xác của phép đổi đế}
+\label{subsec:e-e1}
+
+Thí nghiệm E1 kiểm tra Mệnh đề~\ref{prop:swap} và~\ref{prop:jac} trên mười nghìn cấu hình khớp ngẫu nhiên nằm trong giới hạn khớp. Với mỗi cấu hình, báo cáo bốn sai số: sai số lớn nhất của tích hai phép biến đổi $\mathbf{T}_{AB}(\mathbf{q})\mathbf{T}_{AB}(\mathbf{P}\mathbf{q})$ so với ma trận đơn vị, độ gián đoạn vị trí đầu mút khi đổi đế, phần dư của hệ thức Jacobian~(4.5), và sai lệch tương đối của độ thao tác $w$ trước và sau đổi đế. Tiêu chí đạt là sai số vị trí nhỏ hơn một micrômét và phần dư Jacobian nhỏ hơn $10^{-5}$. Bảng~\ref{tab:e1_kinematics} tổng hợp kết quả.
+
+\input{tables/e1_kinematics.tex}
+
+Kết quả trả lời khẳng định cho CH1. Sai số của tích hai phép biến đổi, gián đoạn vị trí đầu mút và phần dư Jacobian đều cỡ $10^{-15}$, tức ở mức sai số làm tròn của số thực $64$ bit và thấp hơn ngưỡng đạt chín bậc độ lớn. Điều này phù hợp với chứng minh giải tích: phép đổi đế chính xác, và sai số quan sát được chỉ là sai số số học. Riêng sai lệch tương đối của độ thao tác là $9{,}48\times10^{-6}$, lớn hơn các sai số kia chín bậc và sát ngưỡng $10^{-5}$. Về lý thuyết đại lượng này bằng không; giá trị quan sát hợp lý nhất đến từ các cấu hình gần kỳ dị, nơi $w$ rất nhỏ nên sai số làm tròn tuyệt đối bị khuếch đại thành sai số tương đối lớn. Đề tài chưa kiểm tra riêng giả thuyết này, nên báo cáo ghi nhận nó là một giải thích chưa được xác nhận chứ không phải kết luận.
+
+Ngoài E1, mỗi lần đổi đế trong ba trăm lượt chạy của E2 đều được ghi lại độ gián đoạn vị trí đầu mút. Giá trị lớn nhất trên toàn bộ các lượt chạy là $8{,}54\times10^{-16}\,\mathrm{m}$, thuộc cấu hình M3-R0, và không lượt chạy nào vi phạm tiêu chí một micrômét. Nói cách khác, phép đổi đế không phải nguồn sai số của bất kỳ phép so sánh nào ở E2.
+
+\subsection{Thí nghiệm E2: so sánh các phương pháp}
+\label{subsec:e-e2}
+
+Thí nghiệm E2 chạy năm cấu hình trên toàn bộ sáu mươi kịch bản. Bảng~\ref{tab:e2_main_metrics} tóm tắt các chỉ tiêu theo từng phương pháp, và Bảng~\ref{tab:e2_statistical_tests} trình bày năm phép so sánh đã định trước. Các trung vị trong Bảng~\ref{tab:e2_main_metrics} tính trên cả sáu mươi kịch bản, kể cả những lượt chạy không thành công, nên cần đọc cùng số lượt thành công ở mục sau.
+
+\input{tables/e2_main_metrics.tex}
+
+\input{tables/e2_statistical_tests.tex}
+
+\subsubsection{Tỉ lệ ghép nối thành công}
+
+Tỉ lệ thành công của năm cấu hình nằm trong khoảng từ $86{,}7\%$ đến $95{,}0\%$ (Hình~\ref{fig:e2-success}). M1 và M3 cùng hoàn thành $54$ trong $60$ kịch bản, M2 hoàn thành $55$, M3-R0 hoàn thành $57$ và M3-SH hoàn thành $52$. Các khoảng Wilson chồng lấn gần như hoàn toàn, và phép kiểm định McNemar không cho chênh lệch có ý nghĩa ở bất kỳ so sánh nào (giá trị $p$ hiệu chỉnh bằng $1{,}000$; số cặp bất đồng nhỏ, từ một đến mười). Với CH2, phần về tỉ lệ thành công, kết luận do đó là M3 không làm giảm tỉ lệ thành công một cách phát hiện được so với M1 và M2. Cần thêm một lưu ý: với sáu mươi kịch bản, phép kiểm định chỉ đủ độ nhạy để thấy chênh lệch lớn, nên kết quả này không loại trừ một chênh lệch vừa phải, và sự khác biệt giữa các lớp, nêu ngay dưới đây, là một dấu hiệu đáng chú ý.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth]{fig_e2_success_rate.pdf}
+\caption{Tỉ lệ ghép nối thành công của năm cấu hình trên sáu mươi kịch bản, kèm khoảng tin cậy Wilson $95\%$.}
+\label{fig:e2-success}
+\end{figure}
+
+Theo lớp kịch bản (Bảng~\ref{tab:e-class}), M3 hoàn thành $19$, $15$ và $20$ trên hai mươi kịch bản của các lớp phẳng, chuyển mặt và địa hình chật. Ở lớp chuyển mặt, M3 kém M1 ($18$), M2 ($19$) và M3-R0 ($18$), còn M3-SH chỉ hoàn thành $12$. Lớp chuyển mặt là nơi bài toán khó nhất và cũng là nơi các cấu hình khác nhau nhiều nhất, nhưng cỡ mẫu hai mươi không cho phép kết luận thống kê theo lớp, nên chênh lệch này chỉ được ghi nhận như một xu hướng.
+
+\begin{table}[H]
+\centering
+\caption{Số kịch bản thành công trên hai mươi kịch bản mỗi lớp, và lực đỉnh tại ổ neo (trung vị, N) trên cả hai mươi kịch bản của lớp, kể cả lượt chạy không thành công.}
+\label{tab:e-class}
+\small
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Chỉ tiêu} & \textbf{Lớp} & \textbf{M1} & \textbf{M2} & \textbf{M3} & \textbf{M3-R0} & \textbf{M3-SH} \\
+\midrule
+Số kịch bản thành công & Phẳng & 18 & 18 & 19 & 19 & 20 \\
+ & Chuyển mặt $90^\circ$ & 18 & 19 & 15 & 18 & 12 \\
+ & Địa hình chật & 18 & 18 & 20 & 20 & 20 \\
+\midrule
+Lực đỉnh trung vị (N) & Phẳng & 23,8 & 23,8 & 23,0 & 49,8 & 23,0 \\
+ & Chuyển mặt $90^\circ$ & 192,1 & 175,3 & 78,8 & 64,8 & 82,8 \\
+ & Địa hình chật & 23,7 & 23,7 & 23,2 & 53,2 & 23,2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Lực và mô-men đỉnh tại ổ neo}
+
+Chỉ tiêu chính thứ hai cho một kết quả rõ hơn. Trên các kịch bản mà cả hai phương pháp đều thành công, lực đỉnh của M3 thấp hơn M2 ($n=50$) và M1 ($n=49$) với giá trị $p$ hiệu chỉnh cỡ $10^{-7}$ và hệ số $r_{\mathrm{rb}}$ khoảng $0{,}8$ (Bảng~\ref{tab:e2_statistical_tests}), tức là M3 cho lực đỉnh thấp hơn trong đại đa số các cặp. Hiệu số trung vị ghép cặp giữa M3 và M1 là $-3{,}9\,\mathrm{N}$ với khoảng tin cậy $95\%$ từ $-127{,}1$ đến $-3{,}2\,\mathrm{N}$, tương ứng mức giảm trung vị $16{,}9\%$; với mô-men đỉnh, mức giảm trung vị là $10{,}4\%$ ($-2{,}0\,\mathrm{N\cdot m}$). Kết quả với M2 gần như trùng với M1, và so sánh trực tiếp M1 với M2 không cho chênh lệch có ý nghĩa ($p=0{,}647$ với lực đỉnh); hai phương pháp này cho cùng giá trị lực đỉnh ở $36$ trong $54$ cặp ghép, vì số hạng không gian rỗng theo độ thao tác hầu như không làm đổi quỹ đạo ở hai lớp phẳng và địa hình chật.
+
+Khoảng tin cậy rộng và rất lệch về phía âm, từ $-127{,}1$ đến $-3{,}2\,\mathrm{N}$, báo hiệu rằng mức giảm không đồng đều giữa các lớp. Phân tích theo lớp xác nhận điều này (Bảng~\ref{tab:e-class}). Ở lớp phẳng và địa hình chật, M1 và M2 đã cho lực đỉnh thấp, khoảng $24\,\mathrm{N}$, và mức giảm ghép cặp của M3 so với M1 chỉ là $13{,}9\%$ ($-3{,}1\,\mathrm{N}$, khoảng tin cậy từ $-4{,}2$ đến $-1{,}8\,\mathrm{N}$, $n=17$) ở lớp phẳng và $15{,}1\%$ ($-3{,}2\,\mathrm{N}$, từ $-3{,}9$ đến $-1{,}4\,\mathrm{N}$, $n=18$) ở lớp địa hình chật. Đó là mức giảm nhất quán nhưng khiêm tốn về giá trị tuyệt đối. Ở lớp chuyển mặt, lực đỉnh của M1 có trung vị $192{,}1\,\mathrm{N}$ còn của M3 là $78{,}8\,\mathrm{N}$, và mức giảm ghép cặp là $72{,}5\%$ ($-177{,}2\,\mathrm{N}$, từ $-191{,}6$ đến $-144{,}2\,\mathrm{N}$, $n=14$). Phần lớn lợi ích trung bình của M3 so với hai phương pháp đối chiếu vì thế đến từ lớp chuyển mặt, nơi đổi hướng tiếp cận làm phản lực của các phương pháp đối chiếu tăng mạnh. Hình~\ref{fig:e2-wrench} cho thấy phân bố lực và mô-men đỉnh theo từng phương pháp; đuôi phân bố của M1 và M2 dài hơn M3, với giá trị lớn nhất $442{,}5\,\mathrm{N}$ so với $156{,}8\,\mathrm{N}$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_e2_reaction_wrench.pdf}
+\caption{Lực đỉnh (trái) và mô-men đỉnh (phải) tại ổ neo của năm cấu hình trên sáu mươi kịch bản. Hộp thể hiện tứ phân vị, mỗi chấm là một kịch bản.}
+\label{fig:e2-wrench}
+\end{figure}
+
+\subsubsection{Độ thao tác và khoảng hở}
+
+Mức giảm lực của M3 không miễn phí. Độ thao tác nhỏ nhất của M3 thấp hơn M1 trên các cặp ghép: hiệu số trung vị là $-0{,}108$ (khoảng tin cậy từ $-0{,}121$ đến $-0{,}100$), tương ứng $-16{,}8\%$, với $p=1{,}59\times10^{-8}$ và $r_{\mathrm{rb}}=0{,}87$; mức giảm này xuất hiện ở lớp phẳng ($-17{,}7\%$) và địa hình chật ($-18{,}8\%$), còn ở lớp chuyển mặt khoảng tin cậy chứa giá trị không ($-3{,}6\%$). M3 vì thế đi gần kỳ dị hơn M1, và trong một lượt chạy độ thao tác nhỏ nhất xuống $0{,}0063$, so với giá trị thấp nhất $0{,}105$ của M1 (Hình~\ref{fig:e2-manip}). Giá trị suy biến nhỏ nhất của Jacobian chuẩn hóa cũng có xu hướng tương tự: thấp nhất $0{,}004$ ở M3 so với $0{,}031$ ở M1. Điều này cho thấy trọng số tăng độ thao tác của M3 ($w_M=0{,}1$) không đủ để bù cho số hạng phản lực ở những cấu hình hiếm gặp, và đây là đánh đổi thực chứ không phải sai số đo.
+
+Về khoảng hở, M3 và các biến thể không va chạm trong bất kỳ kịch bản nào, với khoảng hở nhỏ nhất $29\,\mathrm{mm}$, lớn hơn khoảng cách an toàn $20\,\mathrm{mm}$. M1 và M2 va chạm với vật cản ở ba kịch bản mỗi phương pháp (khoảng hở âm từ $-89$ đến $-43\,\mathrm{mm}$), vì hai phương pháp này không có ràng buộc khoảng hở. Trung vị khoảng hở của các cấu hình gần như bằng nhau ($343$ đến $348\,\mathrm{mm}$) nên bộ giải \gls{qp} không làm khoảng hở rộng hơn, mà chỉ ngăn các trường hợp xấu nhất.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_e2_manip_clearance.pdf}
+\caption{Độ thao tác nhỏ nhất (trái) và khoảng hở nhỏ nhất tới vật cản (phải) của năm cấu hình trên sáu mươi kịch bản.}
+\label{fig:e2-manip}
+\end{figure}
+
+\subsubsection{Đóng góp của từng thành phần}
+
+Hai biến thể quy kết cho câu trả lời cho CH3. Với số hạng phản lực, M3 cho lực đỉnh thấp hơn M3-R0 trên $53$ cặp, với mức giảm trung vị $24{,}8\%$ ($-15{,}2\,\mathrm{N}$, khoảng tin cậy từ $-20{,}8$ đến $-3{,}6\,\mathrm{N}$), mô-men giảm $40{,}1\%$ ($-17{,}6\,\mathrm{N\cdot m}$), $p\approx10^{-6}$ và $r_{\mathrm{rb}}$ từ $-0{,}79$ đến $-0{,}84$; đồng thời M3 giữ độ thao tác nhỏ nhất cao hơn M3-R0 một chút ($+6{,}6\%$). Mức giảm tập trung ở hai lớp phẳng ($-46{,}1\%$) và địa hình chật ($-36{,}4\%$). Ở lớp chuyển mặt, mức giảm so với M3-R0 chỉ là $3{,}4\%$ với khoảng tin cậy chứa giá trị không ($-15{,}4$ đến $+0{,}1\,\mathrm{N}$). Số liệu cho thấy một điều bất ngờ: chính M3-R0, không có số hạng phản lực, đã có lực đỉnh trung vị ở lớp chuyển mặt chỉ $64{,}8\,\mathrm{N}$, thấp hơn nhiều so với M1 ($192{,}1\,\mathrm{N}$). Vậy phần lớn mức giảm của M3 so với M1 ở lớp chuyển mặt không đến từ số hạng phản lực, mà từ các thành phần còn lại của M3, tức dạng \gls{qp} với giới hạn gia tốc và điều chuẩn, và bộ lập kế hoạch. Đề tài không có biến thể tách riêng dạng \gls{qp} khỏi hai thành phần kia, nên không thể phân bổ phần đóng góp giữa chúng. Ở hai lớp còn lại, kết luận ngược lại: M3-R0 có lực đỉnh cao hơn cả M1 (khoảng $50\,\mathrm{N}$ so với $24\,\mathrm{N}$), và số hạng phản lực chính là thành phần đưa lực trở về mức của M1 và thấp hơn một chút.
+
+Với bộ lập kế hoạch, bằng chứng yếu hơn. Phép so sánh M3 với M3-SH có $51$ cặp nhưng chỉ ba cặp có hiệu số khác không, vì ở hai lớp phẳng và địa hình chật, hai phương pháp chọn cùng một tuyến đường. Cả ba cặp đều nghiêng về M3, nhưng với ba cặp khác biệt, phép kiểm định không đủ lực: $p=0{,}218$ sau hiệu chỉnh Holm. Hệ số $r_{\mathrm{rb}}=-1{,}00$ chỉ phản ánh rằng cả ba cặp cùng dấu, không phải một hiệu ứng lớn được xác lập. Phân tích mô tả cho thấy tác dụng của bộ lập kế hoạch thực sự có mặt nhưng chỉ ở một nhóm nhỏ kịch bản. Ở $6$ trong $20$ kịch bản chuyển mặt, bộ lập kế hoạch của M3 chọn tuyến ba bước thay vì hai bước của SH, và lực đỉnh ở các kịch bản đó là từ $9{,}3$ đến $17{,}5\,\mathrm{N}$ so với từ $53{,}7$ đến $124{,}2\,\mathrm{N}$ của SH. Ba kịch bản trong số đó (hạt giống $30$, $32$, $36$) M3-SH không hoàn thành còn M3 thì có. Cái giá là mỗi bước thêm vào kéo dài hành trình $5{,}3\,\mathrm{s}$ (số bước trung bình ở lớp chuyển mặt tăng từ $2{,}35$ lên $2{,}65$), và độ thao tác nhỏ nhất của tuyến ba bước không cao hơn SH. Có một kịch bản ngược lại: ở kịch bản phẳng hạt giống $13$, M3 không hoàn thành trong khi M3-SH hoàn thành. Kết luận cho CH3 là: số hạng phản lực đóng góp rõ ràng ở lớp phẳng và địa hình chật; ở lớp chuyển mặt, lợi ích đến từ các thành phần khác của M3; riêng tác dụng của bộ lập kế hoạch chưa đủ số liệu để xác lập về mặt thống kê dù các trường hợp riêng lẻ gợi ý nó hữu ích.
+
+\subsubsection{Chi phí tính toán và mức dùng mô-men}
+
+Bộ giải \gls{qp} tốn nhiều thời gian hơn các phương pháp còn lại nhưng vẫn nằm trong ngân sách của chu kỳ điều khiển. Thời gian giải trung bình mỗi chu kỳ là $0{,}19\,\mathrm{ms}$ với M1, $0{,}40\,\mathrm{ms}$ với M2 và $1{,}55\,\mathrm{ms}$ với M3 (khoảng tin cậy từ $1{,}53$ đến $1{,}57\,\mathrm{ms}$), tức khoảng một phần sáu chu kỳ $10\,\mathrm{ms}$ (Hình~\ref{fig:e2-runtime}). Phân vị $99$ của M3 có trung vị $2{,}7\,\mathrm{ms}$ trên các kịch bản, nhưng ở một kịch bản (chuyển mặt, hạt giống $37$) nó lên tới $45{,}0\,\mathrm{ms}$, vượt chu kỳ điều khiển; hiện tượng tương tự xuất hiện ở đúng một kịch bản chuyển mặt của M3-R0 (hạt giống $33$, $44{,}0\,\mathrm{ms}$) và của M3-SH (hạt giống $37$, $36{,}6\,\mathrm{ms}$), nên đó là sự cố thỉnh thoảng của bộ giải \gls{qp} ở lớp chuyển mặt chứ không riêng của số hạng phản lực. Trong thực tế một chu kỳ vượt thời hạn như vậy cần có cơ chế dự phòng, như giữ lệnh trước đó. Biến bù khoảng hở và mô-men chỉ kích hoạt ở mức rất thấp: trung bình $0{,}12\%$ số chu kỳ của M3, tối đa $3{,}8\%$ ở một kịch bản chuyển mặt, và bằng không ở hai lớp còn lại. Mức sử dụng mô-men lớn nhất của M3 là $0{,}26$ so với giới hạn, thấp hơn nhiều so với $0{,}77$ của M1 và M2; không cấu hình nào vượt giới hạn. Vậy M3 không đánh đổi mức sử dụng mô-men để giảm phản lực.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth]{fig_e2_qp_runtime.pdf}
+\caption{Phân bố thời gian giải trung bình mỗi chu kỳ của M3 trên sáu mươi kịch bản; đường nét đứt là ngân sách $10\,\mathrm{ms}$ của chu kỳ $100\,\mathrm{Hz}$.}
+\label{fig:e2-runtime}
+\end{figure}
+
+\subsection{Thí nghiệm E3: đối chiếu với mô phỏng vật lý}
+\label{subsec:e-e3}
+
+Thí nghiệm E3 trả lời câu hỏi liệu lực tại ổ neo mà phương pháp tối ưu, tính bằng động lực học ngược, có khớp với lực mà cảm biến trong Gazebo Harmonic ghi nhận hay không. Tập con gồm mười kịch bản được chọn phân tầng: bốn kịch bản phẳng (hạt giống $0$, $5$, $10$, $15$), ba kịch bản chuyển mặt ($20$, $25$, $30$) và ba kịch bản địa hình chật ($40$, $45$, $50$).
+
+\subsubsection{Cách đo}
+
+Cách tiến hành quyết định ý nghĩa của phép so sánh nên cần nêu rõ. Với mỗi kịch bản, bộ lập kế hoạch tạo tuyến đường, và bộ giải M3 sinh quỹ đạo khớp cho từng bước; quỹ đạo này được gửi xuống Gazebo qua bộ điều khiển quỹ đạo khớp, rồi robot đổi đế bằng máy trạng thái ở Mục~\ref{subsec:h-sim}. Trong lúc robot chuyển động, nhật ký ghi số đo cảm biến của đế đang hoạt động. Lực Pinocchio \emph{không} được tích phân từ quỹ đạo lệnh: nó được tính bằng \gls{rnea} từ vị trí và vận tốc khớp đo được trong Gazebo, còn gia tốc được ước lượng bằng cách lấy đạo hàm vận tốc đã làm trơn. Cả vận tốc đo và số đo cảm biến đều được làm trơn bằng trung bình trượt chín điểm, số đo cảm biến được chuyển về hệ đế theo Mục~\ref{subsec:h-sim}, và cứ năm mẫu lấy một mẫu để so sánh. Sai lệch căn quân phương được chuẩn hóa theo giá trị đỉnh của chuẩn lực (hoặc mô-men) tính bằng Pinocchio, và tiêu chí đạt là không vượt $10\%$ cho cả lực lẫn mô-men.
+
+Điều kiện chạy E3 khác E2 ở một số điểm do giới hạn thời gian mô phỏng. Bộ lập kế hoạch dùng cùng độ phân giải như E2 (Bảng~\ref{tab:e-run}), nhưng bộ giải M3 dùng trọng số riêng ($w_R=1$, $w_D=0{,}05$, $\mathbf{K}_d=4\,\mathbf{I}_7$, hệ số hiệu chỉnh tư thế $25$ và tắt dần $10$, chu kỳ $50\,\mathrm{ms}$ thay vì $10\,\mathrm{ms}$), mỗi bước kéo dài $3{,}5\,\mathrm{s}$, dung sai ổn định trước khi khóa là $10^{-2}\,\mathrm{rad/s}$ và thời gian giữ chồng lấp là $0{,}20\,\mathrm{s}$. Nói cách khác, E3 kiểm tra mô hình động lực học dưới một cấu hình bộ giải khác E2, chứ không phát lại đúng các lượt chạy của E2. Điều này hạn chế mức độ mà E3 có thể xác nhận các số liệu cụ thể của E2, dù vẫn kiểm tra được chính mô hình động lực học.
+
+\subsubsection{Kết quả}
+
+\input{tables/e3_gazebo_validation.tex}
+
+Kết quả không đạt tiêu chí của đặc tả. Chỉ một trong mười kịch bản (chuyển mặt, hạt giống $30$) thỏa đồng thời cả hai ngưỡng, với sai lệch $6{,}5\%$ về lực và $6{,}1\%$ về mô-men. Sai lệch về lực nằm trong khoảng từ $6{,}5\%$ đến $18{,}4\%$ với trung vị $14{,}3\%$, và chỉ một kịch bản thỏa ngưỡng $10\%$. Sai lệch về mô-men nằm từ $6{,}1\%$ đến $13{,}8\%$ với trung vị $10{,}1\%$, và năm kịch bản thỏa ngưỡng. Sai lệch lực trên các kịch bản phẳng và địa hình chật đều nằm trong khoảng từ $10{,}2\%$ đến $18{,}4\%$, còn lớp chuyển mặt cho cả giá trị tốt nhất lẫn một giá trị $13{,}4\%$, nên sai lệch không gắn rõ với một lớp. Với CH4, câu trả lời vì thế là: lực tính bằng động lực học ngược chưa được cảm biến mô phỏng xác nhận ở mức $10\%$ đặt ra, và các số liệu lực tuyệt đối ở E2 chưa nên được coi là đã được kiểm chứng độc lập.
+
+Để hiểu nguyên nhân, đề tài lưu diễn biến theo thời gian của một kịch bản (phẳng, hạt giống $0$, ba bước), cho trong Hình~\ref{fig:e3-overlay}. Hình này chỉ được lưu cho một kịch bản, nên các nhận xét dưới đây không được suy rộng cho chín kịch bản còn lại. Sai lệch tổng của kịch bản này là $18{,}4\%$ về lực và $13{,}2\%$ về mô-men, nhưng chia theo từng bước thì rất khác nhau. Ở bước thứ hai, khi đế B hoạt động, hai đường rất gần nhau: tương quan giữa chuẩn lực của hai nguồn là $0{,}80$, tỉ số giá trị hiệu dụng là $0{,}99$, và đỉnh lực của Gazebo là $413\,\mathrm{N}$ so với $452\,\mathrm{N}$ của Pinocchio (thấp hơn $8{,}6\%$ và đến chậm hơn $0{,}5\,\mathrm{s}$); đỉnh mô-men là $526\,\mathrm{N\cdot m}$ so với $653\,\mathrm{N\cdot m}$ (thấp hơn $19{,}5\%$). Ở hai bước còn lại, khi đế A hoạt động, cảm biến của Gazebo gần như không ghi được lực: đỉnh của chuẩn lực chỉ $0{,}7\,\mathrm{N}$ và $1{,}8\,\mathrm{N}$ trong khi Pinocchio dự đoán $32\,\mathrm{N}$ và $287\,\mathrm{N}$, tức tỉ số giá trị hiệu dụng chỉ $0{,}03$ và $0{,}01$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{fig_e3_gazebo_overlay.pdf}
+\caption{Chuẩn lực (trên) và mô-men (dưới) tại ổ neo theo thời gian của kịch bản phẳng hạt giống $0$: động lực học ngược bằng Pinocchio so với cảm biến lực--mô-men trong Gazebo.}
+\label{fig:e3-overlay}
+\end{figure}
+
+Phát hiện này quan trọng vì chỉ số $18{,}4\%$ che giấu nó. Do sai lệch được chuẩn hóa theo giá trị đỉnh của cả kịch bản, hai bước có lực nhỏ đóng góp ít vào sai lệch ($1\%$ năng lượng sai lệch về lực ở bước đầu), còn bước thứ ba, nơi Gazebo gần như bằng không so với đỉnh $287\,\mathrm{N}$ của Pinocchio, chiếm $58\%$. Điều đó có nghĩa là chỉ số này đo chủ yếu chất lượng tương ứng ở bước có tải lớn nhất, và không phản ánh việc cảm biến phía A gần như vắng tín hiệu khi đế A hoạt động. Nguyên nhân của hiện tượng chưa được xác định, và đề tài không có phép thử riêng để tách. Giả thuyết gần nhất là khác biệt cấu hình giữa hai cảm biến (khung đo và chiều đo ở Bảng~\ref{tab:h-ft}) hoặc cách khớp cố định của plugin khóa đầu kẹp truyền tải qua khớp thứ nhất; cả hai giả thuyết đều cần kiểm tra bằng một phép thử có tải biết trước.
+
+Ở bước mà cả hai nguồn đều có tín hiệu, chênh lệch về biên độ ($8{,}6\%$ đến $19{,}5\%$) và độ trễ $0{,}5\,\mathrm{s}$ của đỉnh có thể đến từ nhiều nguồn mà đề tài chưa tách riêng: việc ước lượng gia tốc bằng đạo hàm số của vận tốc đã làm trơn, vốn làm phẳng và lệch đỉnh; chu kỳ lấy mẫu cảm biến $10\,\mathrm{ms}$ so với bước vật lý $1\,\mathrm{ms}$; độ trễ bám lệnh của bộ điều khiển vị trí; và tham số bộ giải ràng buộc mặc định của Gazebo (Bảng~\ref{tab:h-gz-world}). Báo cáo không quy sai lệch cho một nguyên nhân cụ thể, và không điều chỉnh tham số mô phỏng để đưa kết quả về dưới ngưỡng.
+
+\subsection{Phân tích các trường hợp thất bại}
+\label{subsec:e-errors}
+
+Ngoài các con số tổng hợp, độ tin cậy của một phương pháp còn thể hiện ở cách nó thất bại. Mỗi lượt chạy không thành công trong E2 được phân loại theo điều kiện bị vi phạm (Bảng~\ref{tab:e-fail}).
+
+\begin{table}[H]
+\centering
+\caption{Phân loại các lượt chạy không thành công trong E2 theo điều kiện bị vi phạm.}
+\label{tab:e-fail}
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Phương pháp} & \textbf{Số thất bại} & \textbf{Có va chạm} & \textbf{Chỉ vượt dung sai ghép nối} & \textbf{Bài toán không khả thi} \\
+\midrule
+M1 & 6 & 3 & 3 & 0 \\
+M2 & 5 & 3 & 2 & 0 \\
+M3 & 6 & 0 & 6 & 0 \\
+M3-R0 & 3 & 0 & 2 & 1 \\
+M3-SH & 8 & 0 & 8 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Thất bại của M1 và M2 mang tính chất khác thất bại của các cấu hình \gls{qp}. Ở M1 và M2, bốn kịch bản (phẳng hạt giống $3$ và $11$, địa hình chật hạt giống $44$ và $53$) kết thúc với sai số vị trí từ $316$ đến $372\,\mathrm{mm}$ và sai số hướng khoảng $64^\circ$, tức bộ giải \gls{dls} không tới được đích; ba trong số đó còn va chạm với vật cản. Đây là thất bại nghiêm trọng, và ràng buộc khoảng hở của M3 loại bỏ hoàn toàn khả năng va chạm. Thất bại của M3 thì khác: không có va chạm nào, nhưng sáu kịch bản kết thúc với sai số vị trí vượt $1\,\mathrm{mm}$. Bốn kịch bản chuyển mặt (hạt giống $22$, $24$, $26$, $33$) kết thúc với sai số vị trí từ $81$ đến $134\,\mathrm{mm}$ nhưng sai số hướng nhỏ hơn $0{,}6^\circ$; M3-SH thất bại ở cả bốn kịch bản này còn M3-R0 thì thành công. Vì M3-R0 chỉ khác M3 ở trọng số phản lực, kết quả này gợi ý rằng ở những kịch bản đó, số hạng phản lực làm bộ giải không kịp đóng sai số vị trí trong thời gian của một bước, tức là một đánh đổi giữa giảm lực và độ chính xác cuối bước. Đây là diễn giải dựa trên đối chiếu biến thể, chưa được kiểm tra bằng thí nghiệm kéo dài thời gian bước. Hai kịch bản còn lại của M3 (phẳng hạt giống $13$ và chuyển mặt hạt giống $31$) kết thúc với sai số lớn hơn nhiều, $304$ và $431\,\mathrm{mm}$, kèm sai số hướng $14{,}7^\circ$ và $17{,}2^\circ$; kịch bản hạt giống $31$ là kịch bản không phương pháp nào hoàn thành, nên có khả năng đó là một cấu hình khó về hình học của chính bài toán.
+
+Không lượt chạy nào ở M3 và các biến thể bị đánh dấu không khả thi, trừ một lượt của M3-R0 (chuyển mặt, hạt giống $28$) có sai số cuối bước rất nhỏ nhưng bị đánh dấu không khả thi ở một chu kỳ. Phân loại này cho thấy thất bại của M3 là do mức thỏa hiệp tác vụ chứ không phải do thiếu nghiệm.
+
+\subsection{Thảo luận ngắn về ứng dụng công nghiệp của giao diện dạy điểm}
+\label{subsec:e-hitl}
+
+Giao diện vận hành ở Mục~\ref{subsec:h-hitl} không tham gia các thí nghiệm E1 đến E3, nên chương này không có số đo định lượng về nó, và phần này chỉ thảo luận giá trị ứng dụng ở mức thiết kế. Giá trị chính của giao diện nằm ở chỗ nó đặt phương pháp vào đúng quy trình mà một đơn vị tích hợp robot công nghiệp quen dùng: dạy điểm, chạy thử khô để quan sát đường đi dự kiến và tư thế đích, rồi mới cho chạy tự động. Lợi ích kỹ thuật là phát hiện sớm các lỗi hình học đã gặp trong E2, như va chạm với vật cản hay giới hạn khớp, ngay trong chế độ thử khô thay vì trong chu trình thật. Hạn chế cũng cần nêu thẳng. Kiểm tra va chạm của giao diện dùng hộp bao thô nên không bắt được các trường hợp sát biên; lực hiển thị là ước lượng chỉ thị chứ không phải kết quả \gls{rnea}; và mô hình bóng chỉ cho thấy tư thế đích đã lệnh chứ không cho thấy sai số đạt được cuối bước, vốn là dạng thất bại chính của M3 ở Bảng~\ref{tab:e-fail}. Do chưa có khảo sát người dùng hay đo thời gian vận hành, mọi nhận định về hiệu quả vận hành của giao diện mới chỉ là dự đoán. Để giao diện thực sự hỗ trợ lập kế hoạch an toàn, bước tiếp theo hợp lý là nối nó với lõi Pinocchio và bộ giải M3, để chế độ thử khô báo được lực tại ổ neo, độ thao tác và sai số cuối bước theo cùng mô hình với E2.
+
+\subsection{Mối đe dọa đến tính hợp lệ}
+\label{subsec:e-threats}
+
+Các kết luận của chương này bị giới hạn bởi một số nguồn sai lệch đã biết. Thứ nhất, phân bố khối lượng trên các khâu là giả định danh định nên giá trị tuyệt đối của lực không áp dụng cho một robot cụ thể; so sánh tương đối giữa các phương pháp trên cùng mô hình vẫn có giá trị vì mọi phương pháp dùng cùng một mô hình quán tính. Thứ hai, ổ neo được giả định cứng và cố định, nên lực đo là tải lên ổ neo chứ không gồm phản ứng đàn hồi của giàn. Thứ ba, tập kịch bản sinh từ một họ giàn trực giao có bước lưới trong một dải nhất định, nên kết quả có thể không mở rộng cho giàn có hình học khác. Thứ tư, cỡ mẫu hai mươi kịch bản mỗi lớp quá nhỏ cho kết luận thống kê theo lớp, nên các so sánh theo lớp trong chương này chỉ có giá trị mô tả.
+
+Có ba hạn chế liên quan tới cách chạy thí nghiệm mà người đọc cần biết. Một là độ phân giải của bộ lập kế hoạch: trong cả E2 và E3, bộ lập kế hoạch chạy với $4$ giá trị góc xoay khuỷu và $6$ mẫu mỗi cung, thô hơn giá trị mặc định $12$ và $20$ nêu ở Chương~\ref{sec:method}. Điều này có thể làm tuyến đường của M3 kém tối ưu hơn tuyến đường mà độ phân giải mặc định tìm được, và chưa được khảo sát. Hai là các phép kiểm định ghép cặp loại các kịch bản mà một trong hai phương pháp thất bại, nên chúng chỉ nói về các kịch bản mà cả hai đều xử lý được, và có thể thiên về các kịch bản dễ; riêng với M3-SH, điều này khiến phép kiểm định chỉ còn ba cặp có hiệu số khác không. Ba là trọng số của M3 được hiệu chỉnh trên một tập hai mươi kịch bản và độ nhạy của kết quả theo trọng số chưa được khảo sát; E3 còn dùng một bộ trọng số khác E2. Cuối cùng, kết quả E3 không đạt ngưỡng và chỉ có diễn biến theo thời gian của một kịch bản, nên mọi nhận định về nguyên nhân là giả thuyết chưa được kiểm tra.
+
+\subsection{Tóm tắt chương}
+
+Chương này đã định trước thiết kế thực nghiệm và báo cáo kết quả của ba thí nghiệm. E1 xác nhận phép đổi đế chính xác đến sai số làm tròn số học, với một đại lượng, sai lệch tương đối của độ thao tác, sát ngưỡng. Ở E2, M3 không làm đổi tỉ lệ thành công một cách phát hiện được ($90{,}0\%$ so với $90{,}0\%$ của M1 và $91{,}7\%$ của M2), và giảm lực đỉnh tại ổ neo so với hai phương pháp đối chiếu với mức giảm trung vị ghép cặp $16{,}9\%$, nhưng mức giảm này khiêm tốn ở hai lớp phẳng và địa hình chật (khoảng $14$--$15\%$) và lớn ở lớp chuyển mặt ($72{,}5\%$), nơi nó không đến từ số hạng phản lực. Số hạng phản lực là thành phần đóng góp rõ ràng ở hai lớp còn lại (giảm lực $25\%$ so với M3-R0), đổi lại độ thao tác nhỏ nhất giảm $16{,}8\%$ so với M1, còn tác dụng của bộ lập kế hoạch chưa đủ số liệu để xác lập. Ở E3, chỉ một trong mười kịch bản đạt ngưỡng sai lệch $10\%$, và phân tích chi tiết cho một kịch bản cho thấy cảm biến phía A gần như không ghi lực khi đế A hoạt động. Chương~\ref{sec:conclusion} thảo luận ý nghĩa của các kết quả này, các giới hạn trung thực của nghiên cứu và hướng phát triển.

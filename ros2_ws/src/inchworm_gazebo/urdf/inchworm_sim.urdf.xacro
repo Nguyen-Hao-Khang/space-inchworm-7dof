@@ -1,0 +1,84 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="inchworm_7dof">
+
+  <!-- Include core symmetric 7-DOF kinematic/dynamic description -->
+  <xacro:include filename="$(find inchworm_description)/urdf/inchworm.urdf.xacro"/>
+
+  <!-- ros2_control hardware interface for Gazebo Harmonic -->
+  <ros2_control name="GazeboSimSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+    <xacro:macro name="ros2_control_joint" params="name">
+      <joint name="${name}">
+        <command_interface name="position"/>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+        <state_interface name="effort"/>
+      </joint>
+    </xacro:macro>
+    <xacro:ros2_control_joint name="joint_1"/>
+    <xacro:ros2_control_joint name="joint_2"/>
+    <xacro:ros2_control_joint name="joint_3"/>
+    <xacro:ros2_control_joint name="joint_4"/>
+    <xacro:ros2_control_joint name="joint_5"/>
+    <xacro:ros2_control_joint name="joint_6"/>
+    <xacro:ros2_control_joint name="joint_7"/>
+  </ros2_control>
+
+  <!-- gz_ros2_control plugin with smooth, non-oscillatory position gain -->
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find inchworm_control)/config/controllers.yaml</parameters>
+      <position_proportional_gain>0.5</position_proportional_gain>
+    </plugin>
+  </gazebo>
+
+  <!-- 6-axis force/torque sensor at joint_1 (End-A) and joint_7 (End-B) -->
+  <gazebo reference="joint_1">
+    <sensor name="ft_sensor_a" type="force_torque">
+      <always_on>true</always_on>
+      <update_rate>100</update_rate>
+      <visualize>true</visualize>
+      <topic>/inchworm/ft_a</topic>
+      <force_torque>
+        <frame>parent</frame>
+        <measure_direction>parent_to_child</measure_direction>
+      </force_torque>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="joint_7">
+    <sensor name="ft_sensor_b" type="force_torque">
+      <always_on>true</always_on>
+      <update_rate>100</update_rate>
+      <visualize>true</visualize>
+      <topic>/inchworm/ft_b</topic>
+      <force_torque>
+        <frame>child</frame>
+        <measure_direction>child_to_parent</measure_direction>
+      </force_torque>
+    </sensor>
+  </gazebo>
+
+  <!-- DetachableJoint plugins for alternating End-A and End-B grapple anchoring -->
+  <gazebo>
+    <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
+      <parent_link>base_link</parent_link>
+      <child_model>truss_structure</child_model>
+      <child_link>truss_link</child_link>
+      <detach_topic>/inchworm/grapple_a/detach</detach_topic>
+      <attach_topic>/inchworm/grapple_a/attach</attach_topic>
+      <output_topic>/inchworm/grapple_a/state</output_topic>
+    </plugin>
+    <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
+      <parent_link>link_7</parent_link>
+      <child_model>truss_structure</child_model>
+      <child_link>truss_link</child_link>
+      <detach_topic>/inchworm/grapple_b/detach</detach_topic>
+      <attach_topic>/inchworm/grapple_b/attach</attach_topic>
+      <output_topic>/inchworm/grapple_b/state</output_topic>
+    </plugin>
+  </gazebo>
+
+</robot>

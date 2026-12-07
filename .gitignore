@@ -1,0 +1,47 @@
+# ROS 2 build artifacts
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.glo
+*.gls
+*.glg
+*.ist
+*.acn
+*.acr
+*.alg
+*.lof
+*.log
+*.lot
+*.out
+*.synctex.gz
+*.toc
+
+# Gazebo / Simulation logs & media caches
+*.bag
+*.db3
+*.mcap
+.gz/
+experiments/results/jsonl/
+report.zip
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

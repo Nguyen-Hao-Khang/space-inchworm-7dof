@@ -1,0 +1,503 @@
+\section{Phương pháp}
+\label{sec:method}
+
+Chương này biến các ý tưởng của Chương~\ref{sec:introduction} thành mô hình toán và thuật toán cụ thể. Mạch trình bày đi từ hình học đến động lực học rồi đến điều khiển. Trước hết, Mục~\ref{subsec:m-model} mô tả robot đối xứng. Mục~\ref{subsec:m-kin} chỉ ra vì sao một mô hình động học duy nhất phục vụ được cả hai đế (Mệnh đề~\ref{prop:swap} và~\ref{prop:jac}). Mục~\ref{subsec:m-dyn} tính lực mà cánh tay truyền vào ổ neo và chứng minh nó là một hàm đơn giản của gia tốc khớp (Mệnh đề~\ref{prop:momentum}). Trên nền đó, Mục~\ref{subsec:m-ref} trình bày hai phương pháp đối chiếu M1 và M2, Mục~\ref{subsec:m-qp} trình bày phương pháp đề xuất M3 cùng hai biến thể dùng để quy kết, và Mục~\ref{subsec:m-gait} trình bày bộ lập kế hoạch bước đi. Mục~\ref{subsec:m-verify} tổng hợp các kiểm chứng số của những đồng nhất thức đã nêu.
+
+Các phương trình quan trọng được đánh số dạng $(4.N)$, trong đó $N$ là số thứ tự của cùng phương trình trong đặc tả toán học của dự án, để người đọc đối chiếu được với mã nguồn.
+
+\subsection{Tổng quan phương pháp và ký hiệu}
+\label{subsec:m-overview}
+
+Phương pháp gồm ba tầng, mỗi tầng trả lời một câu hỏi riêng. Tầng \emph{mô hình} trả lời câu hỏi cánh tay đang ở đâu và đang đẩy ổ neo mạnh đến mức nào: nó gồm một hàm động học thuận duy nhất cho cả hai đế (Mục~\ref{subsec:m-kin}) và một mô hình động lực học cho phản lực tại ổ neo (Mục~\ref{subsec:m-dyn}). Tầng \emph{điều khiển} trả lời câu hỏi trong mỗi chu kỳ một phần trăm giây, các khớp nên tăng tốc thế nào để đầu mút bám theo tư thế đích; ba bộ giải M1, M2, M3 khác nhau ở tầng này (Mục~\ref{subsec:m-ref} và~\ref{subsec:m-qp}). Tầng \emph{lập kế hoạch} trả lời câu hỏi robot nên đi qua những ổ neo nào và với dáng tay ra sao (Mục~\ref{subsec:m-gait}). Bảng~\ref{tab:m-methods} tóm tắt các cấu hình được so sánh.
+
+\begin{table}[H]
+\centering
+\caption{Các cấu hình so sánh: bộ giải mức khớp và bộ lập kế hoạch bước đi.}
+\label{tab:m-methods}
+\small
+\begin{tabularx}{\linewidth}{lXXl}
+\toprule
+\textbf{Cấu hình} & \textbf{Bộ giải mức khớp} & \textbf{Số hạng phản lực} & \textbf{Bước đi} \\
+\midrule
+M1 & \gls{dls} (4.9) & Không & SH \\
+M2 & \gls{dls} cộng chuyển động theo độ thao tác trong không gian rỗng (4.10) & Không & SH \\
+M3 & \gls{qp} toàn thân (4.11) & Có, trọng số $w_R$ & Theo độ thao tác (4.13) \\
+M3-R0 & Như M3 với $w_R=0$ & Không & Theo độ thao tác \\
+M3-SH & Như M3 & Có & SH \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Cách tổ chức này có chủ đích tách ba loại quyết định có thang thời gian khác nhau. Dãy ổ neo là quyết định rời rạc, được xác định một lần trước mỗi hành trình và chỉ phụ thuộc vào hình học giàn. Quỹ đạo khớp trong một bước là quyết định liên tục ở tần số cao, phải thỏa giới hạn vật lý của từng khớp. Lực tại ổ neo là đại lượng đo được sau mỗi chu kỳ và chỉ trở thành mục tiêu tối ưu ở M3. Nhờ phân tách như vậy, sự khác biệt giữa các cấu hình trong Bảng~\ref{tab:m-methods} có thể quy về đúng một thành phần: dạng bài toán mức khớp, số hạng phản lực, hoặc chiến lược chọn bước. Đây là cơ sở cho thiết kế các biến thể quy kết ở Mục~\ref{subsec:m-qp}.
+
+Thuật toán~\ref{alg:m-loop} mô tả một chu kỳ điều khiển của M3; M1 và M2 dùng cùng khung nhưng thay bước giải \gls{qp} bằng công thức đóng (4.9) hoặc (4.10).
+
+\SetAlgorithmName{Thuật toán}{thuật toán}{Danh sách thuật toán}
+\begin{algorithm}[H]
+\caption{Một chu kỳ điều khiển ở $100\,\mathrm{Hz}$ (M3).}
+\label{alg:m-loop}
+\KwIn{trạng thái $(\mathbf{q},\dot{\mathbf{q}})$, tư thế đích $\mathbf{T}_d(t)$, tập vật cản}
+\KwOut{gia tốc khớp $\ddot{\mathbf{q}}$, vận tốc lệnh $\dot{\mathbf{q}}+\Delta t\,\ddot{\mathbf{q}}$}
+Tính $\mathbf{J}$, $\dot{\mathbf{J}}\dot{\mathbf{q}}$, $\mathbf{M}$, $\mathbf{h}$, $\mathbf{A}$, $\mathbf{b}$, $\nabla w$ và các cặp $(d_k,\mathbf{n}_k,\mathbf{J}_{p,k})$\;
+Tính $\mathbf{e}$ và $\mathbf{a}^{*}$ từ $\mathbf{T}_d(t)$\;
+Dựng $\mathbf{P}$, $\mathbf{c}$, $\mathbf{l}$, $\mathbf{u}$, $\mathbf{C}$ theo (4.11) và Bảng~\ref{tab:m-constraints}\;
+Giải \gls{qp} khởi động ấm từ nghiệm của chu kỳ trước\;
+\eIf{\gls{qp} khả thi}{lệnh $\dot{\mathbf{q}}+\Delta t\,\ddot{\mathbf{q}}$}{giữ lệnh trước với vận tốc bằng không và ghi sự kiện thất bại}
+\end{algorithm}
+
+\paragraph{Ký hiệu.} Vectơ khớp $\mathbf{q}\in\mathbb{R}^7$, với khớp $1$ gần đế nhất. $\{A\}$ và $\{B\}$ là hệ tọa độ tại hai mặt tiếp xúc của đầu kẹp; trục $z$ hướng từ đầu kẹp vào thân cánh tay ở cấu hình không. $\mathbf{T}_{AB}(\mathbf{q})\in SE(3)$ là tư thế của $\{B\}$ trong $\{A\}$ khi đầu A là đế. $\mathbf{P}\in\mathbb{R}^{7\times7}$ là hoán vị đảo thứ tự, $(\mathbf{P}\mathbf{q})_i=q_{8-i}$, với $\mathbf{P}=\mathbf{P}^{-1}=\mathbf{P}^{T}$. Vận tốc đầu mút được viết dạng vít $(\mathbf{v};\boldsymbol{\omega})$; ma trận liên hợp của $\mathbf{T}=(\mathbf{R},\mathbf{p})$ là
+\[
+\mathrm{Ad}_{\mathbf{T}}=\begin{bmatrix}\mathbf{R} & [\mathbf{p}]_\times\mathbf{R}\\ \mathbf{0}&\mathbf{R}\end{bmatrix}.
+\]
+$\mathbf{J}_b$ là Jacobian thân (vận tốc biểu diễn trong hệ đầu mút), $\mathbf{J}_s=\mathrm{Ad}_{\mathbf{T}_{AB}}\mathbf{J}_b$ là Jacobian không gian. Lực và mô-men được ghép thành cặp $\mathbf{w}=(\mathbf{F};\mathbf{M})$, lấy mô-men quanh gốc của hệ nêu rõ. $\mathbf{w}_{\mathrm{base}}$ là lực do ổ neo tác dụng lên robot, biểu diễn trong hệ đế đang hoạt động; tải tác dụng lên giàn là $-\mathbf{w}_{\mathrm{base}}$. Độ thao tác là $w(\mathbf{q})=\sqrt{\det(\mathbf{J}_b\mathbf{J}_b^{T})}$ \cite{yoshikawa1985manipulability}. Chu kỳ điều khiển là $\Delta t=10\,\mathrm{ms}$.
+
+\subsection{Mô hình robot đối xứng $7$ bậc tự do}
+\label{subsec:m-model}
+
+\subsubsection{Hình học S-R-S}
+
+Robot là một chuỗi nối tiếp gồm khớp cầu vai (các khớp $1$ đến $3$, trục cắt nhau tại điểm $S$), một khuỷu (khớp $4$, điểm $E$) và khớp cầu cổ tay (các khớp $5$ đến $7$, trục cắt nhau tại điểm $W$). Thông số hình học lấy theo đặc tả nhiệm vụ:
+\[
+d_g=0{,}10\,\mathrm{m},\qquad L_1=|SE|=0{,}90\,\mathrm{m},\qquad L_2=|EW|=0{,}90\,\mathrm{m},\qquad 2d_g+L_1+L_2=2{,}0\,\mathrm{m},
+\]
+phù hợp với chiều dài hai mét của robot tham chiếu \cite{gitai2023in2}. Hai đoạn tay phải bằng nhau và hai đầu phải có cùng độ lệch đầu kẹp, vì đây chính là điều kiện để phép đổi đế chính xác (Mệnh đề~\ref{prop:swap}). Ở cấu hình không, cánh tay duỗi thẳng dọc trục $z_A$, đầu mút nằm tại $(0,0,2{,}0)$ trong $\{A\}$ và $\mathbf{R}_{AB}=\mathrm{diag}(1,-1,-1)$. Các trục khớp ở cấu hình này xen kẽ giữa trục xoay dọc thân tay và trục gập ngang thân tay, lần lượt là $z,y,z,y,z,y,z$ cho các khớp $1$ đến $7$. Cấu hình duỗi thẳng là kỳ dị, nên các tư thế danh định đều dùng khuỷu gập.
+
+Giới hạn vị trí, tốc độ và mô-men của các khớp lấy theo đặc tả nhiệm vụ và được liệt kê ở Bảng~\ref{tab:h-params}. Điều cần nhấn mạnh ở đây là bảng giới hạn đối xứng qua phép đổi chỉ số $q_i\leftrightarrow q_{8-i}$, nên nó không thay đổi khi đổi đế.
+
+\subsubsection{Bảng DH cải biên và ánh xạ sang URDF}
+
+Theo quy ước của Craig, phép biến đổi giữa hai khâu liên tiếp là ${}^{i-1}\mathbf{T}_i=R_x(\alpha_{i-1})\,\mathrm{Tr}_x(a_{i-1})\,R_z(\theta_i)\,\mathrm{Tr}_z(d_i)$ với $\theta_i=q_i$ và $a_{i-1}=0$ ở mọi khớp. Bảng~\ref{tab:m-dh} liệt kê các thông số \gls{dh}.
+
+\begin{table}[H]
+\centering
+\caption{Thông số \gls{dh} cải biên của robot đối xứng $7$ bậc tự do.}
+\label{tab:m-dh}
+\begin{tabular}{cccccc}
+\toprule
+$i$ & $\alpha_{i-1}$ & $a_{i-1}$ & $d_i$ & Trục ở cấu hình không & Gốc hệ tọa độ \\
+\midrule
+1 & $0$ & 0 & $d_g$ & $z_A$ & $S$ \\
+2 & $-\pi/2$ & 0 & $0$ & $y_A$ & $S$ \\
+3 & $+\pi/2$ & 0 & $L_1$ & $z_A$ & $E$ \\
+4 & $-\pi/2$ & 0 & $0$ & $y_A$ & $E$ \\
+5 & $+\pi/2$ & 0 & $L_2$ & $z_A$ & $W$ \\
+6 & $-\pi/2$ & 0 & $0$ & $y_A$ & $W$ \\
+7 & $+\pi/2$ & 0 & $0$ & $z_A$ & $W$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Phép biến đổi dụng cụ là ${}^{7}\mathbf{T}_B=\mathrm{Tr}_z(d_g)\,R_x(\pi)$, nên trục $z$ của $\{B\}$ hướng ngược vào thân cánh tay. Tư thế đầu mút là
+\begin{equation}
+  \mathbf{T}_{AB}(\mathbf{q})=\Big[\prod_{i=1}^{7}R_x(\alpha_{i-1})\,R_z(q_i)\,\mathrm{Tr}_z(d_i)\Big]\,\mathrm{Tr}_z(d_g)\,R_x(\pi).
+  \tag{4.1}
+  \label{eq:m-fk}
+\end{equation}
+Vì $\mathrm{Tr}_z(d)$ giao hoán với $R_z(q)$, mỗi khớp \gls{dh} ánh xạ sang một khớp quay của \gls{urdf} với \texttt{axis="0 0 1"}, \texttt{origin rpy="}$\alpha_{i-1}$\texttt{ 0 0"} và \texttt{origin xyz="0 }$-d_i\sin\alpha_{i-1}$\texttt{ }$d_i\cos\alpha_{i-1}$\texttt{"}. Bảng~\ref{tab:m-urdf} cho giá trị cụ thể.
+
+\begin{table}[H]
+\centering
+\caption{Ánh xạ thông số DH sang các khớp URDF.}
+\label{tab:m-urdf}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Khớp} & \texttt{xyz} (m) & \texttt{rpy} (rad) \\
+\midrule
+1 & $(0,\,0,\,0{,}10)$ & $(0,0,0)$ \\
+2 & $(0,\,0,\,0)$ & $(-\pi/2,0,0)$ \\
+3 & $(0,\,-0{,}90,\,0)$ & $(+\pi/2,0,0)$ \\
+4 & $(0,\,0,\,0)$ & $(-\pi/2,0,0)$ \\
+5 & $(0,\,-0{,}90,\,0)$ & $(+\pi/2,0,0)$ \\
+6 & $(0,\,0,\,0)$ & $(-\pi/2,0,0)$ \\
+7 & $(0,\,0,\,0)$ & $(+\pi/2,0,0)$ \\
+Dụng cụ (cố định) & $(0,\,0,\,0{,}10)$ & $(\pi,0,0)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Thông số quán tính danh định}
+
+Bảng thông số của nhà sản xuất chỉ cho tổng khối lượng \cite{gitai2023in2}, nên việc phân bổ khối lượng lên các khâu là giả định của đề tài. Giả định được chọn đối xứng qua khuỷu và giữ cố định cho toàn bộ thực nghiệm (Bảng~\ref{tab:m-inertia}): mỗi khớp là một mô-đun nặng như nhau, các ống tay mang phần khối lượng còn lại, và đầu kẹp đầu mút là một khối nhỏ ở cuối chuỗi. Tổng khối lượng bằng số công bố là $50\,\mathrm{kg}$, trong đó $47\,\mathrm{kg}$ chuyển động còn đầu kẹp phía đế gắn cứng với ổ neo. Khi đế là đầu B, cùng bảng này áp dụng cho chuỗi đảo ngược, vì mỗi đầu mang một đầu kẹp: cố định khi là đế, chuyển động khi là đầu mút.
+
+\begin{table}[H]
+\centering
+\caption{Phân bổ khối lượng danh định (đặc tả toán học, Mục~2.3).}
+\label{tab:m-inertia}
+\small
+\begin{tabularx}{\linewidth}{lXccX}
+\toprule
+\textbf{Khâu} & \textbf{Thành phần} & \textbf{Khối lượng (kg)} & \textbf{Khối tâm} & \textbf{Quán tính quanh khối tâm (kg\,m$^2$)} \\
+\midrule
+1, 2, 4, 6 & Mô-đun khớp (cầu, $r=0{,}07\,\mathrm{m}$) & 4,0 & gốc & $0{,}00784\,\mathbf{I}_3$ \\
+3 & Mô-đun và ống cánh tay trên (trụ đặc, $r=0{,}06\,\mathrm{m}$, $8\,\mathrm{kg}$, $z\in[-L_1,0]$) & 12,0 & $(0,0,-0{,}30)$ & $\mathrm{diag}(1{,}095;\,1{,}095;\,0{,}0222)$ \\
+5 & Mô-đun và ống cẳng tay (giống khâu 3) & 12,0 & $(0,0,-0{,}30)$ & $\mathrm{diag}(1{,}095;\,1{,}095;\,0{,}0222)$ \\
+7 & Mô-đun và đầu kẹp đầu mút ($3\,\mathrm{kg}$, cầu $r=0{,}07\,\mathrm{m}$ tại $z=d_g$) & 7,0 & $(0,0,0{,}0429)$ & $\mathrm{diag}(0{,}0309;\,0{,}0309;\,0{,}0137)$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Động học đổi đế}
+\label{subsec:m-kin}
+
+Mục này trả lời câu hỏi nền tảng của robot sâu đo: khi đế chuyển từ đầu A sang đầu B, mô hình động học phải thay đổi thế nào? Câu trả lời, nếu chuỗi đối xứng, là hầu như không cần đổi gì.
+
+\subsubsection{Phép đổi đế chính xác}
+
+Trực giác của phép đổi đế rất đơn giản: nếu nắm cánh tay ở đầu kia, ta vẫn thấy cùng một vật thể, chỉ khác là các khớp được đánh số theo thứ tự ngược lại. Điều kiện để trực giác này trở thành một đẳng thức chính xác là chuỗi phải đối xứng, tức hai đoạn tay bằng nhau và hai đầu có cùng đầu kẹp. Mệnh đề sau phát biểu điều đó cho hàm động học thuận.
+
+\begin{proposition}\label{prop:swap}
+Nếu $L_1=L_2$ và hai đầu có cùng độ lệch $d_g$, thì với mọi $\mathbf{q}$,
+\begin{equation}
+  \mathbf{T}_{AB}(\mathbf{P}\mathbf{q})\,\mathbf{T}_{AB}(\mathbf{q})=\mathbf{I}_4,\qquad\text{tức}\qquad \mathbf{T}_{BA}(\mathbf{q})\equiv\mathbf{T}_{AB}(\mathbf{q})^{-1}=\mathbf{T}_{AB}(\mathbf{P}\mathbf{q}).
+  \tag{4.2}
+  \label{eq:m-prop1}
+\end{equation}
+\end{proposition}
+
+Như vậy chuỗi nhìn từ đầu B với vectơ khớp $\mathbf{q}'=\mathbf{P}\mathbf{q}$ có đúng hàm động học thuận của chuỗi nhìn từ đầu A: một hàm động học, một bảng thông số và một tệp URDF phục vụ cả hai đế.
+
+\paragraph{Chứng minh.} Biểu diễn (4.1) thành tích các phép biến đổi cơ bản
+\[
+R_z(q_1)\mathrm{Tr}_z(d_g)\;R_x(-\tfrac{\pi}{2})R_z(q_2)\;R_x(\tfrac{\pi}{2})R_z(q_3)\mathrm{Tr}_z(L_1)\;R_x(-\tfrac{\pi}{2})R_z(q_4)\;R_x(\tfrac{\pi}{2})R_z(q_5)\mathrm{Tr}_z(L_2)\;R_x(-\tfrac{\pi}{2})R_z(q_6)\;R_x(\tfrac{\pi}{2})R_z(q_7)\;\mathrm{Tr}_z(d_g)\,C,
+\]
+với $C=R_x(\pi)$. Nghịch đảo đảo thứ tự các thừa số và đổi dấu mọi góc quay và độ tịnh tiến, cho
+\[
+\mathbf{T}^{-1}=C^{-1}\mathrm{Tr}_z(-d_g)R_z(-q_7)\,R_x(-\tfrac{\pi}{2})R_z(-q_6)\,R_x(\tfrac{\pi}{2})\mathrm{Tr}_z(-L_2)R_z(-q_5)\cdots\mathrm{Tr}_z(-d_g)R_z(-q_1).
+\]
+Các đồng nhất thức liên hợp $C^{-1}R_z(\theta)C=R_z(-\theta)$, $C^{-1}\mathrm{Tr}_z(d)C=\mathrm{Tr}_z(-d)$ và $C^{-1}R_x(\alpha)C=R_x(\alpha)$ cho phép chuyển $C^{-1}$ sang cuối biểu thức; khi đó mọi thừa số $R_z$ và $\mathrm{Tr}_z$ đổi dấu còn các thừa số $R_x$ giữ nguyên:
+\[
+\mathbf{T}^{-1}=\mathrm{Tr}_z(d_g)R_z(q_7)\,R_x(-\tfrac{\pi}{2})R_z(q_6)\,R_x(\tfrac{\pi}{2})\mathrm{Tr}_z(L_2)R_z(q_5)\cdots\mathrm{Tr}_z(d_g)R_z(q_1)\,C^{-1}.
+\]
+Vì $R_z$ giao hoán với $\mathrm{Tr}_z$ và $C^{-1}=C$, biểu thức này chính là (4.1) tính tại $q'_i=q_{8-i}$ với $L_1$ và $L_2$ hoán đổi. Khi $L_1=L_2$, hai biểu thức trùng nhau. \hfill$\square$
+
+Ý nghĩa của Mệnh đề~\ref{prop:swap} nằm ở chỗ nó loại bỏ hoàn toàn nhu cầu duy trì hai mô hình động học riêng cho hai chế độ bám neo. Trong các hệ cánh tay gắn đế cố định, việc đổi vai trò giữa hai đầu thường được xử lý bằng cách dựng lại chuỗi từ đầu kia, kéo theo nguy cơ sai khác về quy ước trục và dấu giữa hai mô hình. Ở đây, điều kiện đối xứng đã được viết thành một đẳng thức đại số kiểm chứng được, và mọi thành phần phía sau (Jacobian, RNEA, bộ giải \gls{qp}, bộ lập kế hoạch) chỉ cần gọi một hàm duy nhất với vectơ khớp được hoán vị. Điều kiện $L_1=L_2$ cũng chỉ ra giới hạn của kết quả: nếu hai đoạn cánh tay không bằng nhau, đẳng thức (4.2) không còn đúng và phải dùng mô hình riêng cho mỗi đế.
+
+Đẳng thức này được kiểm chứng số trên các cấu hình ngẫu nhiên với sai số ở mức làm tròn của số thực dấu phẩy động. Phép kiểm tra cũng cho thấy chỉ phép đảo thứ tự thuần túy là đúng: trong mọi cách gắn thêm dấu cộng hoặc trừ vào từng khớp, không cách nào khác thỏa mãn đẳng thức (Bảng~\ref{tab:m-verify}).
+
+\subsubsection{Phép biến đổi trạng thái khi đổi đế}
+
+Đổi đế diễn ra trong pha chồng lấp, khi cả hai đầu kẹp đều khóa và cánh tay đứng yên, rồi đầu kẹp cũ mới được nhả. Ánh xạ trạng thái là
+\begin{equation}
+  \mathbf{q}'=\mathbf{P}\mathbf{q},\qquad \dot{\mathbf{q}}'=\mathbf{P}\dot{\mathbf{q}},\qquad \ddot{\mathbf{q}}'=\mathbf{P}\ddot{\mathbf{q}},\qquad \boldsymbol{\tau}'=\mathbf{P}\boldsymbol{\tau}.
+  \tag{4.3}
+  \label{eq:m-swap}
+\end{equation}
+Hệ đế chuyển từ $\{A\}$ sang $\{B\}$ và tư thế của đầu mút mới $\{A\}$ trong đế mới $\{B\}$ là $\mathbf{T}_{BA}=\mathbf{T}_{AB}^{-1}$. Điều kiện đóng vòng ở pha chồng lấp là $\mathbf{T}_{\mathrm{truss}}(a_A\to a_B)=\mathbf{T}_{AB}(\mathbf{q})$, với $a_A,a_B$ là hai ổ neo đang bị chiếm. Yêu cầu liên tục động học của thí nghiệm E1 là (4.2) thỏa mãn với sai số vị trí nhỏ hơn $10^{-6}\,\mathrm{m}$ tại mọi lần đổi đế.
+
+\subsubsection{Động học ngược giải tích theo góc xoay khuỷu}
+
+Gọi $\mathbf{T}_d=(\mathbf{R}_d,\mathbf{p}_d)$ là tư thế đích của đầu mút trong hệ đế. Tâm cổ tay là $W=\mathbf{p}_d+d_g\,\mathbf{R}_d\mathbf{e}_z$ (do trục $z$ của $\{B\}$ hướng ngược vào thân), tâm vai là $S=(0,0,d_g)^{T}$, và $\delta=\|W-S\|$. Góc khuỷu thỏa
+\begin{equation}
+  \delta^{2}=L_1^{2}+L_2^{2}+2L_1L_2\cos q_4,\qquad q_4=\pm\arccos\frac{\delta^{2}-L_1^{2}-L_2^{2}}{2L_1L_2},
+  \tag{4.4}
+  \label{eq:m-elbow}
+\end{equation}
+nên tư thế đích chỉ với tới được khi $\delta\le L_1+L_2=1{,}8\,\mathrm{m}$ và $q_4$ nằm trong giới hạn. Với $q_4$ cho trước, họ nghiệm còn lại một tham số, góc xoay khuỷu $\phi$ quanh trục $SW$, chính là đa tạp chuyển động tự do một chiều của chuỗi $7$ bậc tự do; các góc vai và cổ tay suy ra từ phân tích khớp cầu. Bộ lập kế hoạch bước đi và các giá trị khởi tạo cho \gls{ik} số dùng cặp (nhánh $q_4$, $\phi$) làm tham số hóa tương thích với tư thế. Công thức (4.4) cũng được kiểm chứng số (Bảng~\ref{tab:m-verify}).
+
+Cấu trúc này khác với cánh tay sáu bậc tự do ở một điểm quan trọng. Với sáu khớp, tư thế đích xác định một số hữu hạn nghiệm rời rạc, và lập kế hoạch bước đi chỉ phải chọn giữa các nhánh. Với bảy khớp, tư thế đích xác định một đường cong nghiệm một chiều tham số hóa bởi $\phi$, nên mỗi bước đi có thêm một biến tự do liên tục. Biến này có hai tác dụng trái chiều: nó cho phép né giới hạn khớp, vật cản và vùng kỳ dị, nhưng cũng làm cấu hình bắt đầu của bước kế tiếp phụ thuộc vào lựa chọn trước đó (qua Mệnh đề~\ref{prop:swap}). Vì lý do này, bộ lập kế hoạch đưa $\phi$ vào trạng thái của đồ thị thay vì xem nó như nhiễu loạn cục bộ của bộ giải \gls{ik}. Ở cấu hình khuỷu duỗi thẳng ($q_4=0$) hai nhánh $\pm q_4$ trùng nhau và $\phi$ không còn xác định, nên các tư thế danh định luôn giữ một khoảng cách an toàn với trạng thái duỗi thẳng.
+
+\subsubsection{Jacobian và hệ thức đổi đế}
+
+Quan hệ vi phân là $\mathbf{V}_b=\mathbf{J}_b(\mathbf{q})\dot{\mathbf{q}}$ và $\mathbf{J}_s=\mathrm{Ad}_{\mathbf{T}_{AB}}\mathbf{J}_b$. Cột $i$ của $\mathbf{J}_s$ là vít của khớp $i$ trong $\{A\}$, gồm $(\mathbf{p}_i\times\mathbf{z}_i;\,\mathbf{z}_i)$ với $\mathbf{z}_i$ là trục khớp và $\mathbf{p}_i$ là một điểm trên trục.
+
+\begin{proposition}\label{prop:jac}
+Với mọi $\mathbf{q}$,
+\begin{equation}
+  \mathbf{J}_b(\mathbf{P}\mathbf{q})\,\mathbf{P}=-\,\mathrm{Ad}_{\mathbf{T}_{AB}(\mathbf{q})}\,\mathbf{J}_b(\mathbf{q}).
+  \tag{4.5}
+  \label{eq:m-prop2}
+\end{equation}
+Do đó: (i) $\ker\mathbf{J}_b(\mathbf{P}\mathbf{q})=\mathbf{P}\,\ker\mathbf{J}_b(\mathbf{q})$, tức hướng chuyển động tự do ánh xạ qua $\mathbf{P}$; (ii) $w(\mathbf{P}\mathbf{q})=w(\mathbf{q})$; (iii) hạng của $\mathbf{J}_b$ không đổi qua phép đổi đế.
+\end{proposition}
+
+\paragraph{Chứng minh.} Đặt $\mathbf{S}(t)=\mathbf{T}(t)^{-1}$. Vận tốc thân của $\mathbf{S}$ là $\mathbf{S}^{-1}\dot{\mathbf{S}}=-\dot{\mathbf{T}}\mathbf{T}^{-1}=-\mathrm{Ad}_{\mathbf{T}}(\mathbf{T}^{-1}\dot{\mathbf{T}})$ trong $\mathfrak{se}(3)$. Theo (4.2), $\mathbf{S}(\mathbf{q})=\mathbf{T}_{AB}(\mathbf{P}\mathbf{q})$ và $\dot{\mathbf{q}}'=\mathbf{P}\dot{\mathbf{q}}$, nên vận tốc thân của chuỗi đảo ngược là $\mathbf{J}_b(\mathbf{P}\mathbf{q})\mathbf{P}\dot{\mathbf{q}}$, bằng $-\mathrm{Ad}_{\mathbf{T}_{AB}}\mathbf{J}_b(\mathbf{q})\dot{\mathbf{q}}$ với mọi $\dot{\mathbf{q}}$; đó là (4.5). Khẳng định (i) suy ra vì $\mathrm{Ad}$ và $\mathbf{P}$ khả nghịch. Với (ii), $\det(\mathrm{Ad}_{\mathbf{T}})=1$ và $\mathbf{P}\mathbf{P}^{T}=\mathbf{I}$ cho $\det(\mathbf{J}'\mathbf{J}'^{T})=\det(\mathrm{Ad})^{2}\det(\mathbf{J}\mathbf{P}\mathbf{P}^{T}\mathbf{J}^{T})=\det(\mathbf{J}\mathbf{J}^{T})$. Khẳng định (iii) là hiển nhiên. \hfill$\square$
+
+Hệ thức (4.5) và tính bất biến của $w$ được kiểm chứng số trên các cấu hình ngẫu nhiên (Bảng~\ref{tab:m-verify}); sai số còn lại chủ yếu đến từ việc tính Jacobian bằng sai phân hữu hạn trong phép kiểm tra, không phải từ chính hệ thức.
+
+\paragraph{Lưu ý về đơn vị.} Jacobian trộn mét và radian, nên $w$ phụ thuộc đơn vị chiều dài của các hàng tịnh tiến; chỉ $w$ (với định thức $\mathrm{Ad}$ bằng $1$) bất biến qua phép đổi đế. Giá trị suy biến nhỏ nhất thì không bất biến, vì vậy đặc tả nhiệm vụ báo cáo $\sigma_{\min}$ của Jacobian đã chuẩn hóa đơn vị như một chỉ tiêu phụ riêng và không khẳng định tính bất biến của nó.
+
+\subsection{Động lực học vi trọng lực và phản lực tại ổ neo}
+\label{subsec:m-dyn}
+
+Phần động học cho biết cánh tay ở đâu; muốn biết nó đẩy ổ neo mạnh thế nào, cần thêm quán tính của các khâu. Mục này đi từ phương trình chuyển động đến một kết quả gọn: lực tại ổ neo bằng tốc độ biến thiên động lượng của cánh tay, vì vậy là hàm affine của gia tốc khớp.
+
+\subsubsection{Mô hình vật rắn}
+
+Khi đế cố định trong hệ quán tính $\{A\}$ và $g=0$, phương trình chuyển động là
+\begin{equation}
+  \mathbf{M}(\mathbf{q})\ddot{\mathbf{q}}+\mathbf{h}(\mathbf{q},\dot{\mathbf{q}})=\boldsymbol{\tau}+\mathbf{J}_s^{T}(\mathbf{q})\,{}^{A}\mathbf{w}_{\mathrm{tip}},
+  \tag{4.6}
+  \label{eq:m-dyn}
+\end{equation}
+với $\mathbf{h}$ gồm các số hạng Coriolis và ly tâm (không có số hạng trọng lực) và ${}^{A}\mathbf{w}_{\mathrm{tip}}$ là lực của môi trường lên đầu mút, lấy quanh gốc $\{A\}$ và biểu diễn trong $\{A\}$; giá trị này bằng không khi chuyển động tự do. Khi đó $\boldsymbol{\tau}=\mathrm{RNEA}(\mathbf{q},\dot{\mathbf{q}},\ddot{\mathbf{q}})$ \cite{luh1980line,featherstone2008rigid}.
+
+\subsubsection{Thuật toán Newton--Euler đệ quy và lực tại ổ neo}
+
+Với $i=1,\dots,7$, $\boldsymbol{\omega}_0=\dot{\boldsymbol{\omega}}_0=\dot{\mathbf{v}}_0=\mathbf{0}$ (đế cố định, $g=0$), các đại lượng biểu diễn trong hệ $i$ với ${}^{i-1}\mathbf{R}_i$ và ${}^{i-1}\mathbf{p}_i$ là phép quay và vị trí tương đối, vòng lặp tiến là
+\begin{align*}
+  \boldsymbol{\omega}_i&={}^{i-1}\mathbf{R}_i^{T}\boldsymbol{\omega}_{i-1}+\dot q_i\mathbf{e}_z,\\
+  \dot{\boldsymbol{\omega}}_i&={}^{i-1}\mathbf{R}_i^{T}\dot{\boldsymbol{\omega}}_{i-1}+({}^{i-1}\mathbf{R}_i^{T}\boldsymbol{\omega}_{i-1})\times\dot q_i\mathbf{e}_z+\ddot q_i\mathbf{e}_z,\\
+  \dot{\mathbf{v}}_i&={}^{i-1}\mathbf{R}_i^{T}\big(\dot{\boldsymbol{\omega}}_{i-1}\times\mathbf{p}+\boldsymbol{\omega}_{i-1}\times(\boldsymbol{\omega}_{i-1}\times\mathbf{p})+\dot{\mathbf{v}}_{i-1}\big),\quad\mathbf{p}={}^{i-1}\mathbf{p}_i,\\
+  \mathbf{F}_i&=m_i\big(\dot{\boldsymbol{\omega}}_i\times\mathbf{c}_i+\boldsymbol{\omega}_i\times(\boldsymbol{\omega}_i\times\mathbf{c}_i)+\dot{\mathbf{v}}_i\big),\qquad
+  \mathbf{N}_i=\mathbf{I}_i\dot{\boldsymbol{\omega}}_i+\boldsymbol{\omega}_i\times\mathbf{I}_i\boldsymbol{\omega}_i,
+\end{align*}
+và vòng lặp lùi, xuất phát từ $\mathbf{f}_8=\mathbf{n}_8=\mathbf{0}$ (đầu mút tự do), là
+\[
+  \mathbf{f}_i={}^{i}\mathbf{R}_{i+1}\mathbf{f}_{i+1}+\mathbf{F}_i,\qquad
+  \mathbf{n}_i=\mathbf{N}_i+{}^{i}\mathbf{R}_{i+1}\mathbf{n}_{i+1}+\mathbf{c}_i\times\mathbf{F}_i+{}^{i}\mathbf{p}_{i+1}\times({}^{i}\mathbf{R}_{i+1}\mathbf{f}_{i+1}),\qquad
+  \tau_i=\mathbf{e}_z^{T}\mathbf{n}_i,
+\]
+trong đó $m_i,\mathbf{c}_i,\mathbf{I}_i$ là khối lượng, khối tâm và quán tính của khâu $i$ (Bảng~\ref{tab:m-inertia}). Cặp $(\mathbf{f}_i,\mathbf{n}_i)$ là lực do khâu $i-1$ tác dụng lên khâu $i$ tại gốc hệ $i$. Lực tại ổ neo là lực của khâu $1$ được chuyển về gốc $\{A\}$:
+\begin{equation}
+  \mathbf{F}_{\mathrm{base}}={}^{0}\mathbf{R}_1\mathbf{f}_1,\qquad
+  \mathbf{M}_{\mathrm{base}}={}^{0}\mathbf{R}_1\mathbf{n}_1+{}^{0}\mathbf{p}_1\times{}^{0}\mathbf{R}_1\mathbf{f}_1,\qquad
+  \mathbf{w}_{\mathrm{base}}=(\mathbf{F}_{\mathrm{base}};\mathbf{M}_{\mathrm{base}}).
+  \tag{4.7}
+  \label{eq:m-base}
+\end{equation}
+Trong Pinocchio \cite{carpentier2019pinocchio}, đại lượng này là lực không gian của khớp $1$ sau khi gọi \texttt{rnea} với $g=0$, biểu diễn trong $\{A\}$.
+
+\subsubsection{Phản lực đế bằng tốc độ biến thiên động lượng}
+
+Gọi $\mathbf{h}_A=\mathbf{A}_A(\mathbf{q})\dot{\mathbf{q}}$ là động lượng không gian của các khâu chuyển động quanh gốc $\{A\}$, với ma trận động lượng
+\[
+  \mathbf{A}_A(\mathbf{q})=\sum_{i=1}^{7}\begin{bmatrix}m_i\mathbf{J}_{v,i}\\ \mathbf{p}_{c,i}\times m_i\mathbf{J}_{v,i}+\mathbf{I}_i^{A}\mathbf{J}_{\omega,i}\end{bmatrix}\in\mathbb{R}^{6\times7},
+\]
+trong đó $\mathbf{J}_{v,i},\mathbf{J}_{\omega,i}$ là Jacobian tịnh tiến và quay của khối tâm khâu $i$ trong $\{A\}$ và $\mathbf{I}_i^{A}=\mathbf{R}_i\mathbf{I}_i\mathbf{R}_i^{T}$.
+
+\begin{proposition}\label{prop:momentum}
+Với mọi chuyển động,
+\begin{equation}
+  \mathbf{w}_{\mathrm{base}}+{}^{A}\mathbf{w}_{\mathrm{tip}}=\dot{\mathbf{h}}_A=\mathbf{A}_A\ddot{\mathbf{q}}+\dot{\mathbf{A}}_A\dot{\mathbf{q}}.
+  \tag{4.8}
+  \label{eq:m-prop3}
+\end{equation}
+Trong chuyển động tự do, $\mathbf{w}_{\mathrm{base}}=\mathbf{A}_A\ddot{\mathbf{q}}+\mathbf{b}$, với số hạng chỉ phụ thuộc vận tốc $\mathbf{b}=\dot{\mathbf{A}}_A\dot{\mathbf{q}}=\mathbf{w}_{\mathrm{base}}(\mathbf{q},\dot{\mathbf{q}},\mathbf{0})$ và các cột $\mathbf{A}_A\mathbf{e}_k=\mathbf{w}_{\mathrm{base}}(\mathbf{q},\mathbf{0},\mathbf{e}_k)$.
+\end{proposition}
+
+\paragraph{Chứng minh.} Hệ $\{A\}$ cố định trong không gian quán tính, nên định luật Newton--Euler cho hệ các khâu chuyển động phát biểu rằng tổng ngoại lực quanh gốc $\{A\}$ bằng tốc độ thay đổi động lượng quanh gốc đó. Ngoại lực gồm lực từ ổ neo và lực tiếp xúc tại đầu mút (không có trọng lực). Việc tách $\mathbf{A}_A\ddot{\mathbf{q}}$ và $\dot{\mathbf{A}}_A\dot{\mathbf{q}}$ là quy tắc đạo hàm của tích $\mathbf{A}_A(\mathbf{q})\dot{\mathbf{q}}$. Vì đầu ra của \gls{rnea} là hàm affine của $\ddot{\mathbf{q}}$ và triệt tiêu tại $\dot{\mathbf{q}}=\ddot{\mathbf{q}}=\mathbf{0}$, việc tính nó tại các đối số nêu trên xác định $\mathbf{b}$ và các cột của $\mathbf{A}_A$. \hfill$\square$
+
+Về mặt vật lý, (4.8) nói rằng ổ neo phải cung cấp đúng lượng động lượng mà cánh tay thu nhận khi tăng tốc. Khi cánh tay dịch chuyển khối tâm, lực tại ổ neo xấp xỉ tổng khối lượng nhân gia tốc của khối tâm, còn mô-men phụ thuộc thêm vào vị trí khối tâm so với gốc $\{A\}$. Hai điều rút ra cho thiết kế điều khiển. Thứ nhất, trong vi trọng lực không có phản lực tĩnh: cánh tay đứng yên thì lực tại ổ neo bằng không, nên mọi tải lên giàn đều do gia tốc mà bộ điều khiển chọn. Thứ hai, vì $\mathbf{w}_{\mathrm{base}}$ là hàm affine của $\ddot{\mathbf{q}}$, lực tại ổ neo có thể được đưa vào bài toán \gls{qp} dưới dạng một số hạng bậc hai mà không cần tuyến tính hóa gần đúng.
+
+Hệ quả thực dụng là ma trận động lượng và số hạng chỉ phụ thuộc vận tốc có thể được tính chỉ bằng vài lần gọi \gls{rnea}, đủ nhanh cho một chu kỳ điều khiển. Các đồng nhất thức của mệnh đề được kiểm chứng số theo ba cách: so \gls{rnea} với tốc độ biến thiên động lượng tính độc lập trên một quỹ đạo hình sin, so phân tích $\mathbf{A}_A\ddot{\mathbf{q}}+\mathbf{b}$ với \gls{rnea}, và so ma trận dựng từ các cột \gls{rnea} với ma trận động lượng viết trực tiếp (Bảng~\ref{tab:m-verify}).
+
+\subsubsection{Không gian rỗng phản lực của chuỗi bám neo}
+
+Với đế trôi tự do, không gian rỗng phản lực (\gls{rns}) là nhân của ma trận ghép quán tính giữa đế và cánh tay \cite{nenchev2013reaction}, và đã được mở rộng cho cánh tay gắn trên cấu trúc đàn hồi \cite{nenchev1999reaction}. Với chuỗi bám neo, đối tượng tương tự là $\ker\mathbf{A}_A\subset\mathbb{R}^7$: các gia tốc khớp trong nhân này không sinh lực lên ổ neo (khi $\dot{\mathbf{q}}=\mathbf{0}$). Ở cấu hình tổng quát, $\mathbf{A}_A$ có hạng sáu và bảy cột, nên $\dim\ker\mathbf{A}_A=1$. Ma trận này trộn lẫn đơn vị của lực và mô-men nên điều kiện rất xấu: các giá trị suy biến tại một cấu hình thử trải trên hơn ba bậc độ lớn. Vì vậy số hạng phản lực luôn được chuẩn hóa đơn vị trước khi đưa vào hàm mục tiêu (Mục~\ref{subsec:m-qp}).
+
+Nhân của tác vụ đầu mút $\ker\mathbf{J}_b$ cũng chỉ có một chiều (Mệnh đề~\ref{prop:jac}). Hệ quả là đòi hỏi vừa bám chính xác tư thế sáu chiều, vừa triệt tiêu hoàn toàn phản lực sáu chiều, tạo ra mười hai phương trình cho bảy ẩn, và nói chung không thể thỏa đồng thời. Phản lực vì thế chỉ có thể được giảm theo nghĩa có trọng số chứ không bị khử hẳn. Đây là điểm khác cơ bản so với đế trôi tự do, nơi có thể triệt tiêu hẳn nhiễu lên tư thế đế bằng cách chọn gia tốc trong không gian rỗng phản lực.
+
+\subsection{Phương pháp đối chiếu M1 và M2}
+\label{subsec:m-ref}
+
+M1 và M2 là hai phương pháp đối chiếu. Cả hai chỉ dùng quan hệ hình học giữa vận tốc khớp và vận tốc đầu mút và hoàn toàn không biết lực tại ổ neo; chúng là thước đo để thấy M3 thay đổi được gì khi có thêm thông tin động lực học.
+
+\subsubsection{Sai số tư thế và tham chiếu}
+
+Cả ba phương pháp nhận cùng một tín hiệu tham chiếu. Tư thế mong muốn $\mathbf{T}_d(t)$ đi từ tư thế xuất phát đến tư thế ổ neo theo một quy luật thời gian bậc năm, mượt ở hai đầu, với thời lượng do kịch bản quy định và giống nhau cho mọi phương pháp. Khoảng lệch giữa tư thế hiện tại $\mathbf{T}$ và tư thế mong muốn được đo bằng sai số sáu chiều trong hệ thân, $\mathbf{e}=\log(\mathbf{T}^{-1}\mathbf{T}_d)^{\vee}\in\mathbb{R}^{6}$, và vận tốc tham chiếu bằng vận tốc mong muốn cộng một thành phần hiệu chỉnh tỉ lệ theo sai số: $\boldsymbol{\nu}^{*}=\boldsymbol{\nu}_d+\mathbf{K}_P\mathbf{e}$, với $\boldsymbol{\nu}_d$ là vận tốc thân mong muốn.
+
+\subsubsection{M1: bình phương tối thiểu có giảm chấn}
+
+Khi cánh tay gần kỳ dị, việc đảo trực tiếp Jacobian đòi hỏi vận tốc khớp rất lớn chỉ để tạo ra một chuyển động đầu mút nhỏ. Phương pháp bình phương tối thiểu có giảm chấn tránh điều đó bằng cách chấp nhận một sai số bám nhỏ để đổi lấy vận tốc khớp hợp lý, và mức giảm chấn tăng dần khi độ thao tác tụt xuống dưới một ngưỡng $w_0$:
+
+\begin{equation}
+  \dot{\mathbf{q}}=\mathbf{J}_b^{T}\big(\mathbf{J}_b\mathbf{J}_b^{T}+\lambda^{2}\mathbf{I}_6\big)^{-1}\boldsymbol{\nu}^{*},\qquad
+  \lambda^{2}=\begin{cases}0 & w\ge w_0\\ \lambda_{\max}^{2}\big(1-(w/w_0)^{2}\big) & w<w_0\end{cases}
+  \tag{4.9}
+  \label{eq:m-dls}
+\end{equation}
+\cite{wampler1986manipulator,nakamura1986inverse,chiaverini1997singularity}. Giới hạn khớp và tốc độ được áp dụng bằng cách co giãn toàn bộ $\dot{\mathbf{q}}$ sao cho $\max_i|\dot q_i|/\dot q_{\max}\le1$ (giữ nguyên hướng của tác vụ) và chặn vị trí tại giới hạn. M1 đi kèm bộ lập kế hoạch bước đi SH (Mục~\ref{subsec:m-gait}).
+
+\subsubsection{M2: chuyển động theo độ thao tác trong không gian rỗng}
+
+Cánh tay bảy khớp có thể đổi dáng khuỷu mà không làm đầu mút dịch chuyển. M2 khai thác chuyển động tự do này một cách có hướng: ngoài việc bám tư thế đích như M1, nó đẩy dần cánh tay về phía những cấu hình có độ thao tác lớn hơn, tức xa kỳ dị hơn, nhưng chỉ theo hướng không làm sai lệch tác vụ chính:
+
+\begin{equation}
+  \dot{\mathbf{q}}=\mathbf{J}_b^{T}(\mathbf{J}_b\mathbf{J}_b^{T}+\lambda^{2}\mathbf{I})^{-1}\boldsymbol{\nu}^{*}+\mathbf{N}_\lambda\,k_0\,\nabla w(\mathbf{q}),\qquad
+  \mathbf{N}_\lambda=\mathbf{I}_7-\mathbf{J}_b^{T}(\mathbf{J}_b\mathbf{J}_b^{T}+\lambda^{2}\mathbf{I})^{-1}\mathbf{J}_b,
+  \tag{4.10}
+  \label{eq:m-m2}
+\end{equation}
+với gradient
+\[
+  \frac{\partial w}{\partial q_k}=w\,\mathrm{tr}\!\Big(\mathbf{J}_b^{T}(\mathbf{J}_b\mathbf{J}_b^{T})^{-1}\frac{\partial\mathbf{J}_b}{\partial q_k}\Big),
+\]
+và công thức này được kiểm chứng số bằng sai phân hữu hạn (Bảng~\ref{tab:m-verify}). Cơ sở của số hạng không gian rỗng là phép chiếu gradient \cite{liegeois1977automatic} áp dụng cho độ thao tác \cite{yoshikawa1985manipulability} trong khung ưu tiên tác vụ \cite{nakamura1987task}. Vì $\dim\ker\mathbf{J}_b=1$, phép chiếu $\mathbf{N}_\lambda$ xấp xỉ phép chiếu lên một hướng $\mathbf{n}$ duy nhất và (4.10) di chuyển cánh tay dọc chuyển động tự do với tốc độ do $k_0$ quy định.
+
+Với cả M1 và M2, gia tốc cần cho \gls{rnea} được lấy bằng sai phân lùi $\ddot{\mathbf{q}}_k=(\dot{\mathbf{q}}_k-\dot{\mathbf{q}}_{k-1})/\Delta t$ trên vận tốc được lệnh; lực và mô-men được tính từ (4.7) và (4.6) sau mỗi lần chạy, và mức sử dụng mô-men vượt $1$ được báo cáo chứ không bị cưỡng chế trong M1 và M2.
+
+\subsection{M3: \gls{ik} toàn thân dạng \gls{qp} có xét phản lực}
+\label{subsec:m-qp}
+
+M1 và M2 xử lý các mục tiêu theo thứ tự cứng nhắc và không nhìn thấy lực tại ổ neo. M3 đặt mọi mục tiêu cùng lúc lên một bài toán tối ưu: bám tư thế đích, giữ lực tại ổ neo nhỏ, tránh kỳ dị và vật cản, tất cả dưới các giới hạn khớp và mô-men. Vì lực tại ổ neo tuyến tính theo gia tốc khớp (Mệnh đề~\ref{prop:momentum}), việc đưa nó vào hàm mục tiêu không làm bài toán mất tính lồi, và bộ giải chạy được trong chu kỳ điều khiển.
+
+\subsubsection{Biến quyết định và dữ liệu}
+
+Tại mỗi chu kỳ điều khiển, bài toán \gls{qp} được đặt ở trạng thái hiện tại $(\mathbf{q},\dot{\mathbf{q}})$ của chuỗi theo đế đang hoạt động, với ẩn
+\[
+  \mathbf{x}=\big[\ddot{\mathbf{q}}\in\mathbb{R}^{7},\ \mathbf{s}_c\in\mathbb{R}^{n_c}_{\ge0},\ \mathbf{s}_\tau\in\mathbb{R}^{7}_{\ge0}\big],
+\]
+trong đó $\mathbf{s}_c$ là các biến bù khoảng hở (mỗi cặp vật cản đang hoạt động một biến) và $\mathbf{s}_\tau$ là các biến bù mô-men. Dữ liệu lấy từ thư viện động học--động lực học gồm $\mathbf{J}=\mathbf{J}_b$, $\dot{\mathbf{J}}\dot{\mathbf{q}}$, $\mathbf{M}$, $\mathbf{h}$, $\mathbf{A}=\mathbf{A}_A$, $\mathbf{b}$ (Mệnh đề~\ref{prop:momentum}), $\nabla w$ và với mỗi vật cản $k$: khoảng cách có dấu $d_k$, pháp tuyến đơn vị $\mathbf{n}_k$ và Jacobian $\mathbf{J}_{p,k}$ của điểm gần nhất phía robot.
+
+\subsubsection{Hàm mục tiêu}
+
+\begin{equation}
+\begin{aligned}
+  \min_{\mathbf{x}}\ \ &\tfrac12\big\|\mathbf{J}\ddot{\mathbf{q}}+\dot{\mathbf{J}}\dot{\mathbf{q}}-\mathbf{a}^{*}\big\|^{2}_{\mathbf{W}_T}
+  +\tfrac{w_R}{2}\big\|\boldsymbol{\Lambda}(\mathbf{A}\ddot{\mathbf{q}}+\mathbf{b})\big\|^{2}
+  +\tfrac{w_D}{2}\big\|\ddot{\mathbf{q}}+\mathbf{K}_d\dot{\mathbf{q}}\big\|^{2}\\
+  &-\,w_M\,\nabla w(\mathbf{q})^{T}(\dot{\mathbf{q}}+\Delta t\,\ddot{\mathbf{q}})
+  +\tfrac{\rho_c}{2}\|\mathbf{s}_c\|^{2}+\tfrac{\rho_\tau}{2}\|\mathbf{s}_\tau\|^{2},
+\end{aligned}
+\tag{4.11}
+\label{eq:m-qpcost}
+\end{equation}
+với gia tốc tham chiếu $\mathbf{a}^{*}=\dot{\boldsymbol{\nu}}_d+\mathbf{K}_D(\boldsymbol{\nu}_d-\mathbf{J}\dot{\mathbf{q}})+\mathbf{K}_P\mathbf{e}$ và ma trận chuẩn hóa đơn vị $\boldsymbol{\Lambda}=\mathrm{diag}(F_{\mathrm{ref}}^{-1}\mathbf{I}_3,\,M_{\mathrm{ref}}^{-1}\mathbf{I}_3)$. Năm nhóm số hạng gồm: bám đầu mút, \textbf{phản lực} (chuẩn của lực tại ổ neo), điều chuẩn và giảm chấn, tăng độ thao tác (số hạng tuyến tính là biến thiên bậc nhất của $w$ trong một chu kỳ) và phạt biến bù.
+
+Vai trò của từng nhóm số hạng như sau. Số hạng bám đầu mút mang trọng số rất lớn để sai số tư thế luôn là mục tiêu chi phối và dung sai ghép nối của đặc tả nhiệm vụ được giữ; trọng số này vẫn hữu hạn, nên khi việc bám tuyệt đối làm phản lực tăng vọt, bộ giải có quyền nới sai số một lượng nhỏ. Số hạng phản lực đo độ lớn của $\mathbf{w}_{\mathrm{base}}$ sau khi chuẩn hóa bởi $\boldsymbol{\Lambda}$; phép chuẩn hóa là bắt buộc vì lực và mô-men khác thứ nguyên và ma trận động lượng có số điều kiện lớn như đã nêu ở Mục~\ref{subsec:m-dyn}. Số hạng điều chuẩn và giảm chấn có hai tác dụng: bảo đảm ma trận của dạng toàn phương xác định dương (xem mục sau), và kéo vận tốc khớp về không khi không có tác vụ, tránh cho cánh tay trôi dần trong không gian rỗng. Số hạng độ thao tác đóng vai trò tương tự M2, nhưng được cân bằng đồng thời với bám và phản lực thay vì chỉ được xét sau cùng trong không gian rỗng của tác vụ. Cuối cùng, các phạt bậc hai lên biến bù làm cho việc vi phạm ràng buộc mềm đắt đến mức chỉ xảy ra khi không còn lựa chọn khác. Cách đặt nhiều mục tiêu dưới dạng tổng có trọng số trong một \gls{qp} đi theo hướng của \cite{bouyarmane2018weight}, còn cách xử lý các bất đẳng thức theo \cite{kanoun2011kinematic,escande2014hierarchical,saab2013dynamic}.
+
+\subsubsection{Ràng buộc}
+
+\begin{table}[H]
+\centering
+\caption{Các ràng buộc của bài toán \gls{qp} M3.}
+\label{tab:m-constraints}
+\small
+\begin{tabularx}{\linewidth}{lXl}
+\toprule
+\textbf{Ràng buộc} & \textbf{Biểu thức} & \textbf{Loại} \\
+\midrule
+Vị trí khớp (dự đoán một bước) & $\mathbf{q}_{\min}\le\mathbf{q}+\Delta t\,\dot{\mathbf{q}}+\tfrac12\Delta t^{2}\ddot{\mathbf{q}}\le\mathbf{q}_{\max}$ & cứng \\
+Vận tốc khớp & $-\dot{\mathbf{q}}_{\max}\le\dot{\mathbf{q}}+\Delta t\,\ddot{\mathbf{q}}\le\dot{\mathbf{q}}_{\max}$, $\dot q_{\max}=1{,}133\,\mathrm{rad/s}$ ($0{,}569$ khi đưa vào ổ neo) & cứng \\
+Mô-men & $-\tau_{\max}\mathbf{1}-\mathbf{s}_\tau\le\mathbf{M}\ddot{\mathbf{q}}+\mathbf{h}\le\tau_{\max}\mathbf{1}+\mathbf{s}_\tau$, $\tau_{\max}=368\,\mathrm{Nm}$ & mềm \\
+Khoảng hở (bộ giảm chấn vận tốc) & $\mathbf{n}_k^{T}\mathbf{J}_{p,k}(\dot{\mathbf{q}}+\Delta t\,\ddot{\mathbf{q}})+s_{c,k}\ge-\xi\,\dfrac{d_k-d_s}{d_i-d_s}$ với mọi $d_k<d_i$ & mềm \\
+Dấu của biến bù & $\mathbf{s}_c\ge\mathbf{0}$, $\mathbf{s}_\tau\ge\mathbf{0}$ & cứng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Việc phân chia ràng buộc cứng và mềm theo nguyên tắc sau: giới hạn vị trí và vận tốc khớp là điều kiện phần cứng, vi phạm sẽ làm hỏng khớp hoặc kích hoạt dừng khẩn nên được đặt cứng; còn mô-men và khoảng hở, nếu đặt cứng, có thể làm bài toán vô nghiệm ngay cả khi tồn tại một chuyển động chấp nhận được với sai lệch nhỏ. Với ràng buộc mềm, mọi vi phạm đều được đo (qua $\mathbf{s}_\tau$ và $\mathbf{s}_c$) và báo cáo trong các chỉ tiêu của thí nghiệm, nên một phương pháp không thể che giấu việc vượt ngưỡng bằng cách nới ràng buộc.
+
+Trong Bảng~\ref{tab:m-constraints}, $d_i$ là khoảng cách ảnh hưởng và $d_s$ là khoảng cách an toàn. Tại $d_k=d_s$ vế phải bằng không (không được tiến lại gần hơn), và với $d_k<d_s$ vế phải dương (điểm phải lùi ra) \cite{kanoun2011kinematic}. Mô hình va chạm dùng viên nang bán kính $0{,}07\,\mathrm{m}$ quanh trục mỗi khâu; phương án dự phòng thay khoảng cách viên nang bằng các hình cầu tại trung điểm khâu mà không đổi dạng ràng buộc.
+
+\subsubsection{Tính lồi chặt và khả thi}
+
+Các ràng buộc đều affine theo $\mathbf{x}$. Cùng với (4.11), bài toán có dạng chuẩn
+\[
+  \min\ \tfrac12\mathbf{x}^{T}\mathbf{P}\mathbf{x}+\mathbf{c}^{T}\mathbf{x}\quad\text{với}\quad\mathbf{l}\le\mathbf{C}\mathbf{x}\le\mathbf{u},
+\]
+\[
+  \mathbf{P}=\mathrm{blkdiag}\big(\mathbf{J}^{T}\mathbf{W}_T\mathbf{J}+w_R\mathbf{A}^{T}\boldsymbol{\Lambda}^{2}\mathbf{A}+w_D\mathbf{I}_7,\ \rho_c\mathbf{I},\ \rho_\tau\mathbf{I}\big),
+\]
+và $\mathbf{c}$ gom các số hạng tuyến tính. Do $w_D>0$ nên $\mathbf{P}\succ0$: bài toán lồi chặt và nghiệm duy nhất khi khả thi. Vì các hàng mô-men và khoảng hở có biến bù, chúng không thể làm bài toán vô nghiệm; vô nghiệm chỉ xảy ra khi hai hàng cứng về khớp xung đột (một khớp ở sát giới hạn đang chuyển động hướng vào giới hạn nhanh hơn khả năng phanh). Khi đó bộ giải báo vô nghiệm, lệnh trước được giữ với vận tốc bằng không và sự kiện được ghi nhận là thất bại của kịch bản. Bộ giải là OSQP \cite{stellato2020osqp}, khởi động ấm từ nghiệm trước; ProxQP \cite{bambade2025proxqp} là phương án thay thế đã được nêu trong quyết định kiến trúc.
+
+\subsubsection{Trường hợp giới hạn ưu tiên chặt}
+
+\begin{proposition}\label{prop:limit}
+Giả sử $\mathrm{rank}\,\mathbf{J}=6$, mọi bất đẳng thức không hoạt động, $w_D\to0$, $w_M=0$ và $\mathbf{W}_T\to\infty$. Khi đó cực tiểu của (4.11) tiến tới $\ddot{\mathbf{q}}=\mathbf{u}_p+\mu^{*}\mathbf{n}$, trong đó $\mathbf{u}_p=\mathbf{J}^{\dagger}(\mathbf{a}^{*}-\dot{\mathbf{J}}\dot{\mathbf{q}})$, $\mathbf{n}$ là vectơ đơn vị sinh $\ker\mathbf{J}$ và
+\begin{equation}
+  \mu^{*}=-\,\frac{\big(\boldsymbol{\Lambda}\mathbf{A}\mathbf{n}\big)^{T}\boldsymbol{\Lambda}(\mathbf{A}\mathbf{u}_p+\mathbf{b})}{\|\boldsymbol{\Lambda}\mathbf{A}\mathbf{n}\|^{2}},
+  \tag{4.12}
+  \label{eq:m-mustar}
+\end{equation}
+với điều kiện $\mathbf{A}\mathbf{n}\ne\mathbf{0}$ (trường hợp tổng quát).
+\end{proposition}
+
+\paragraph{Chứng minh.} Trong giới hạn, các hàng tác vụ $\mathbf{J}\ddot{\mathbf{q}}=\mathbf{a}^{*}-\dot{\mathbf{J}}\dot{\mathbf{q}}$ được thỏa mãn chính xác, nên $\ddot{\mathbf{q}}=\mathbf{u}_p+\mu\mathbf{n}$. Cực tiểu hóa $\|\boldsymbol{\Lambda}(\mathbf{A}\mathbf{u}_p+\mathbf{b}+\mu\mathbf{A}\mathbf{n})\|^{2}$ theo vô hướng $\mu$ cho (4.12) khi đặt đạo hàm bằng không; đạo hàm bậc hai là $2\|\boldsymbol{\Lambda}\mathbf{A}\mathbf{n}\|^{2}>0$. \hfill$\square$
+
+Về ý nghĩa, mệnh đề cho thấy trong bản ưu tiên chặt, nơi tác vụ đầu mút được thỏa mãn tuyệt đối, phản lực chỉ còn điều chỉnh được bằng đúng một đại lượng vô hướng $\mu$, tức một bậc tự do của chuyển động tự do. Đó là lý do bài toán \gls{qp} mềm (4.11) có ích hơn: nó cho phép nới lỏng sai số bám trong dung sai để giảm phản lực thêm. Mặt khác, nghiệm đóng (4.12) là lời giải chính xác của bản ưu tiên chặt, nên được dùng làm chuẩn để kiểm thử bộ giải \gls{qp}; điều kiện cực trị của nó cũng được kiểm chứng số (Bảng~\ref{tab:m-verify}).
+
+\subsubsection{Biến thể quy kết và trọng số khởi tạo}
+
+M3 gộp ba thành phần: dạng bài toán \gls{qp}, số hạng phản lực và bộ lập kế hoạch bước đi. Nếu chỉ so M3 với M1 và M2, một kết quả tốt hơn sẽ không cho biết thành phần nào đáng được ghi công. Vì vậy hai biến thể được chạy trên cùng kịch bản. \textbf{M3-R0} đặt $w_R=0$, tức giữ nguyên dạng \gls{qp} và bộ lập kế hoạch nhưng bỏ số hạng phản lực; \textbf{M3-SH} dùng bộ giải M3 nhưng với bước đi ngắn nhất SH (Mục~\ref{subsec:m-gait}). Chênh lệch giữa M3 và M3-R0 đo tác dụng của số hạng phản lực, còn chênh lệch giữa M3 và M3-SH đo tác dụng của bộ lập kế hoạch.
+
+Các trọng số khởi tạo được liệt kê ở Bảng~\ref{tab:m-weights}. Chúng được tinh chỉnh trên một tập hạt giống riêng, tách khỏi tập kịch bản dùng báo cáo, trước thí nghiệm E2 và sau đó đóng băng.
+
+\begin{table}[H]
+\centering
+\caption{Trọng số và tham số khởi tạo của bài toán \gls{qp} M3.}
+\label{tab:m-weights}
+\small
+\begin{tabularx}{\linewidth}{lXl}
+\toprule
+\textbf{Tham số} & \textbf{Ý nghĩa} & \textbf{Giá trị} \\
+\midrule
+$\mathbf{W}_T$ & Trọng số bám tư thế đầu mút (các hàng tịnh tiến chia theo $\ell=1\,\mathrm{m}$) & $10^{4}\,\mathbf{I}_6$ \\
+$w_R$; $F_{\mathrm{ref}}$, $M_{\mathrm{ref}}$ & Trọng số phản lực và các mức chuẩn hóa lực, mô-men & $1$; $10\,\mathrm{N}$, $10\,\mathrm{Nm}$ \\
+$w_D$, $\mathbf{K}_d$ & Điều chuẩn gia tốc và hệ số giảm chấn vận tốc & $10^{-3}$, $2\,\mathbf{I}_7$ \\
+$w_M$ & Trọng số tăng độ thao tác & $0{,}1$ \\
+$\rho_c$, $\rho_\tau$ & Phạt biến bù khoảng hở và mô-men & $10^{4}$ \\
+$\xi$ & Tốc độ tiến sát tối đa trong bộ giảm chấn khoảng hở & $0{,}1\,\mathrm{m/s}$ \\
+$d_i$, $d_s$ & Khoảng cách ảnh hưởng và khoảng cách an toàn & $0{,}10\,\mathrm{m}$, $0{,}02\,\mathrm{m}$ \\
+$\mathbf{K}_P$, $\mathbf{K}_D$ & Hệ số hiệu chỉnh tư thế, tắt dần tới hạn & băng thông $2\,\mathrm{rad/s}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Lập kế hoạch bước đi trên giàn ba chiều}
+\label{subsec:m-gait}
+
+Bộ giải mức khớp chỉ lo việc đi từ ổ neo này sang ổ neo kia sao cho tốt. Việc chọn ổ neo nào để đi tới, và đến đó với dáng tay thế nào, thuộc về bộ lập kế hoạch, và lựa chọn này quyết định điều kiện ban đầu mà bộ giải gặp ở bước sau. Điểm then chốt là khuỷu: vì bảy khớp dư một bậc tự do, cùng một ổ neo có thể được tới bằng nhiều dáng khuỷu khác nhau, và nhờ phép đổi đế, dáng khuỷu lúc đến sẽ là dáng khuỷu lúc xuất phát của bước kế tiếp. Bộ lập kế hoạch vì vậy phải xét cả ổ neo lẫn dáng khuỷu.
+
+\subsubsection{Đồ thị trạng thái}
+
+Gọi $\mathcal{A}$ là tập ổ neo trên giàn, với vị trí $\mathbf{p}_a$ và các hướng tiếp cận được phép $\mathbf{f}\in\{\pm\mathbf{e}_x,\pm\mathbf{e}_y,\pm\mathbf{e}_z\}$ (mặt mà đầu kẹp tựa vào). Một nút của đồ thị là bộ ba $(a,\mathbf{f},\phi)$, với $\phi$ là ngăn giá trị của góc xoay khuỷu (Mục~\ref{subsec:m-kin}), $N_\phi=12$ ngăn trên $[-\pi,\pi)$. Một cung có hướng $(a,\mathbf{f},\phi)\to(b,\mathbf{f}',\phi')$ tồn tại nếu có đường đi của đầu mút không va chạm từ tư thế tại $a$ đến tư thế đưa vào tại $b$ trong giới hạn khớp. Theo Mệnh đề~\ref{prop:swap}, cấu hình đến $\mathbf{q}_{\mathrm{arr}}$ tại $b$ trở thành $\mathbf{P}\mathbf{q}_{\mathrm{arr}}$ làm cấu hình xuất phát của bước sau; vì vậy $\phi'$ tại $b$ xác định chính xác góc xoay khuỷu ban đầu của bước kế tiếp và đồ thị không cần logic đổi đế riêng. Số nút là $6N_\phi|\mathcal{A}|$.
+
+\subsubsection{Kiểm tra khả thi của cung và độ thao tác}
+
+Với mỗi cung ứng viên, lấy $K=20$ tư thế mẫu dọc đường đầu mút nội suy (đoạn thẳng cho vị trí, đường trắc địa cho hướng). Tại mỗi mẫu, \gls{ik} được giải bằng phép tiếp diễn từ góc xoay khuỷu ban đầu (Mục~\ref{subsec:m-kin}). Cung khả thi nếu mọi mẫu thỏa giới hạn khớp và $d_k>d_s$. Độ thao tác của cung là $w_{\min}(e)=\min_{s}w(\mathbf{q}_s)$ trên các mẫu; với mỗi cặp nút, lấy giá trị lớn nhất theo các ngăn đến.
+
+\subsubsection{Hàm chi phí và thuật toán tìm đường}
+
+\begin{equation}
+  c(e)=c_0+\alpha_L\|\mathbf{p}_b-\mathbf{p}_a\|+\alpha_w\big(-\ln\max(w_{\min}(e),\epsilon)\big)+\alpha_q\|\Delta\mathbf{q}\|_1+\alpha_c\max\!\big(0,\,d_i-d_{\min}(e)\big),
+  \tag{4.13}
+  \label{eq:m-edge}
+\end{equation}
+với $c_0>0$ là chi phí mỗi bước. Mọi số hạng không âm nên thuật toán Dijkstra cho tuyến đường tối ưu toàn cục trong đồ thị hữu hạn. Hướng làm này tiếp nối cách chia lớp toàn cục và cục bộ của các bộ lập kế hoạch truss hiện có \cite{chen2016multi,gu2018optimal}, nhưng đưa hành trình khớp và độ thao tác nhỏ nhất vào chi phí cung; lớp cục bộ dùng \gls{ik} ở trên thay cho lấy mẫu trong không gian cấu hình \cite{zhu2016single}. Các trọng số $\alpha_L,\alpha_w,\alpha_q,\alpha_c$ được tinh chỉnh trên các hạt giống $100$ đến $119$ cùng với trọng số của Mục~\ref{subsec:m-qp}.
+
+\subsubsection{Chi phí tính toán}
+
+Đồ thị có số nút tỉ lệ với số ổ neo, và mỗi nút chỉ nối tới các ổ neo lân cận trong tầm với của cánh tay, nên bậc ra của mỗi nút bị chặn khi mật độ ổ neo cố định. Phần tốn kém nhất là kiểm tra khả thi của từng cung, vì mỗi cung cần giải \gls{ik} tại mọi mẫu dọc đường; việc này chỉ làm một lần cho mỗi giàn và có thể lưu đệm. Sau đó, thuật toán Dijkstra với hàng đợi ưu tiên chạy trong thời gian tỉ lệ với $|E|\log|V|$, không đáng kể so với thời gian mô phỏng. Chia góc xoay khuỷu thành mười hai ngăn, mỗi ngăn rộng ba mươi độ, đủ mịn để phân biệt dáng khuỷu dựng đứng với dáng khuỷu nằm ngang mà vẫn giữ đồ thị ở cỡ liệt kê được toàn bộ.
+
+\subsubsection{Bước đi ngắn nhất SH}
+
+SH dùng cùng (4.13) với $\alpha_w=\alpha_q=\alpha_c=0$ và cùng kiểm tra khả thi: dãy bước có tổng độ dài Euclid ngắn nhất chỉ chịu ràng buộc tới được và không va chạm. SH được dùng bởi M1, M2 và M3-SH.
+
+\subsection{Kiểm chứng số học và giả định}
+\label{subsec:m-verify}
+
+Các đồng nhất thức nêu trên được kiểm tra số bằng một tập lệnh độc lập với Pinocchio, chỉ cần thư viện số học, đi kèm kho mã. Bảng~\ref{tab:m-verify} ghi các sai số đo được.
+
+\begin{table}[H]
+\centering
+\caption{Sai số kiểm chứng số của các đồng nhất thức trong chương.}
+\label{tab:m-verify}
+\small
+\begin{tabularx}{\linewidth}{Xcc}
+\toprule
+\textbf{Kiểm tra} & \textbf{Sai số} & \textbf{Ngưỡng} \\
+\midrule
+Khoảng cách đầu mút ở cấu hình không bằng $2{,}0\,\mathrm{m}$ & $0$ & $10^{-12}$ \\
+Mệnh đề~\ref{prop:swap}: $\max\|\mathbf{T}(\mathbf{P}\mathbf{q})\mathbf{T}(\mathbf{q})-\mathbf{I}\|$ ($200$ cấu hình) & $6{,}7\times10^{-16}$ & $10^{-12}$ \\
+Mệnh đề~\ref{prop:swap}: số dạng dấu khác cũng thỏa mãn & $0$ & $0$ \\
+Mệnh đề~\ref{prop:jac}: hệ thức Jacobian (Jacobian sai phân hữu hạn) & $3{,}3\times10^{-9}$ & $10^{-6}$ \\
+Mệnh đề~\ref{prop:jac}: thay đổi tương đối của $w$ & $4{,}4\times10^{-8}$ & $10^{-6}$ \\
+Phương trình (4.4), khoảng cách vai--cổ tay & $8{,}9\times10^{-16}$ & $10^{-12}$ \\
+Công thức gradient của $w$ & $5{,}8\times10^{-10}$ & $10^{-6}$ \\
+Mệnh đề~\ref{prop:momentum}: \gls{rnea} so với $\dot{\mathbf{h}}_A$ & $4{,}5\times10^{-9}$ & $10^{-6}$ \\
+$\mathbf{A}\ddot{\mathbf{q}}+\mathbf{b}$ so với \gls{rnea}; $\mathbf{A}$ so với ma trận động lượng & $10^{-14}$ & $10^{-9}$ \\
+Hạng của $\mathbf{A}_A$ & $6$ & $6$ \\
+Mệnh đề~\ref{prop:limit}: đạo hàm tại $\mu^{*}$ & $1{,}8\times10^{-8}$ & $10^{-6}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Việc cài đặt trên Pinocchio ở giai đoạn sau sẽ kiểm tra lại các đồng nhất thức này với thư viện, độc lập với phép đệ quy viết tay ở trên.
+
+Các giả định và giới hạn của phương pháp như sau. Thứ nhất, khâu và khớp là vật rắn; không có đàn hồi hộp giảm tốc, khe hở hay ma sát. Thứ hai, ổ neo cứng và cố định: giàn không dịch chuyển dưới phản lực, nên lực báo cáo là tải mà một ổ neo thật phải chịu. Thứ ba, các giá trị quán tính là danh định (Bảng~\ref{tab:m-inertia}); kết quả có giá trị cho cách phân bổ này, nên các kết luận hướng tới so sánh tương đối giữa các phương pháp. Thứ tư, bài toán \gls{qp} được đặt cho các đoạn chuyển động tự do; tiếp xúc khi đưa vào ổ neo do bộ điều khiển đầu kẹp xử lý và được ghi riêng, còn (4.8) có số hạng ${}^{A}\mathbf{w}_{\mathrm{tip}}$ phục vụ kiểm chứng trong Gazebo ở thí nghiệm E3. Cuối cùng, các trọng số ở Mục~\ref{subsec:m-qp} là giá trị khởi tạo và chỉ được cố định sau khi tinh chỉnh trên tập hạt giống riêng.
+
+\subsection{Tóm tắt chương}
+\label{subsec:m-summary}
+
+Chương này xây dựng một mô hình thống nhất cho robot đối xứng bám giàn: một hàm động học cho cả hai đế (Mệnh đề~\ref{prop:swap} và~\ref{prop:jac}), phản lực tại ổ neo bằng tốc độ biến thiên động lượng (Mệnh đề~\ref{prop:momentum}) với không gian rỗng phản lực một chiều, bài toán \gls{qp} lồi chặt có xét phản lực với nghiệm đóng ở giới hạn ưu tiên chặt (Mệnh đề~\ref{prop:limit}) và bộ lập kế hoạch bước đi tối ưu toàn cục trên đồ thị trạng thái. Chương~\ref{sec:experiments} dùng các thành phần này để so sánh M1, M2, M3 và hai biến thể quy kết trên $60$ kịch bản.

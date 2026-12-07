@@ -1,0 +1,35 @@
+\begin{table}[htbp]
+\centering
+\caption{Thí nghiệm E2: năm so sánh ghép cặp đã định trước. Chỉ tiêu liên tục dùng kiểm định hạng dấu Wilcoxon trên các kịch bản mà cả hai phương pháp đều thành công; tỉ lệ thành công dùng kiểm định McNemar chính xác trên mọi kịch bản. Giá trị $p$ đã hiệu chỉnh Holm trong từng chỉ tiêu qua năm so sánh. Hệ số $r_{\mathrm{rb}}>0$ nghĩa là phương pháp đứng trước có giá trị lớn hơn. Cột ``cặp khác biệt'' là số cặp có hiệu số khác không (hoặc số cặp bất đồng, với McNemar).}
+\label{tab:e2_statistical_tests}
+\small
+\begin{tabular}{llcccc}
+\toprule
+\textbf{So sánh} & \textbf{Chỉ tiêu} & \textbf{Số cặp} & \textbf{Cặp khác biệt} & \textbf{$p$ (Holm)} & \textbf{$r_{\mathrm{rb}}$} \\
+\midrule
+M1 -- M2 & Lực đỉnh & 54 & 18 & 0,647 & $-$0,12 \\
+M2 -- M3 & Lực đỉnh & 50 & 50 & $1{,}67\times10^{-7}$ & $+$0,82 \\
+M1 -- M3 & Lực đỉnh & 49 & 49 & $2{,}65\times10^{-7}$ & $+$0,81 \\
+M3 -- M3-R0 & Lực đỉnh & 53 & 53 & $1{,}59\times10^{-6}$ & $-$0,79 \\
+M3 -- M3-SH & Lực đỉnh & 51 & 3 & 0,218 & $-$1,00 \\
+\midrule
+M1 -- M2 & Mô-men đỉnh & 54 & 18 & 0,647 & $+$0,12 \\
+M2 -- M3 & Mô-men đỉnh & 50 & 50 & $5{,}64\times10^{-7}$ & $+$0,79 \\
+M1 -- M3 & Mô-men đỉnh & 49 & 49 & $6{,}67\times10^{-7}$ & $+$0,78 \\
+M3 -- M3-R0 & Mô-men đỉnh & 53 & 53 & $5{,}64\times10^{-7}$ & $-$0,84 \\
+M3 -- M3-SH & Mô-men đỉnh & 51 & 3 & 0,218 & $-$1,00 \\
+\midrule
+M1 -- M2 & $w_{\min}$ & 54 & 17 & 0,492 & $+$0,19 \\
+M2 -- M3 & $w_{\min}$ & 50 & 50 & $7{,}38\times10^{-8}$ & $+$0,83 \\
+M1 -- M3 & $w_{\min}$ & 49 & 49 & $1{,}59\times10^{-8}$ & $+$0,87 \\
+M3 -- M3-R0 & $w_{\min}$ & 53 & 53 & $7{,}38\times10^{-8}$ & $+$0,89 \\
+M3 -- M3-SH & $w_{\min}$ & 51 & 3 & 0,218 & $-$1,00 \\
+\midrule
+M1 -- M2 & Thành công (McNemar) & 60 & 1 & 1,000 & --- \\
+M2 -- M3 & Thành công (McNemar) & 60 & 9 & 1,000 & --- \\
+M1 -- M3 & Thành công (McNemar) & 60 & 10 & 1,000 & --- \\
+M3 -- M3-R0 & Thành công (McNemar) & 60 & 5 & 1,000 & --- \\
+M3 -- M3-SH & Thành công (McNemar) & 60 & 4 & 1,000 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}

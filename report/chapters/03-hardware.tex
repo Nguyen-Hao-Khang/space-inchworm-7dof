@@ -1,0 +1,499 @@
+\section{Kiến trúc hệ thống và mô hình mô phỏng}
+\label{sec:hardware}
+
+Các phương pháp ở Chương~\ref{sec:method} chỉ có giá trị khi được đặt trên một hệ thống mô phỏng đủ tin cậy: mô hình robot phải đúng hình học và quán tính, các phép tính động học phải đủ nhanh để chạy trong chu kỳ điều khiển, và kết quả phải kiểm tra lại được bằng một bộ mô phỏng vật lý độc lập. Chương này mô tả hệ thống đó. Mục~\ref{subsec:h-arch} nêu yêu cầu và kiến trúc tổng thể, Mục~\ref{subsec:h-params} trình bày thông số tham chiếu của robot, Mục~\ref{subsec:h-urdf} và~\ref{subsec:h-kin} mô tả mô hình \gls{urdf} và gói động học xây dựng trên Pinocchio. Mục~\ref{subsec:h-sim} nói về môi trường mô phỏng vi trọng lực, gồm cấu hình Gazebo, cơ cấu khóa đầu kẹp, cảm biến lực--mô-men và điều khiển khớp. Mục~\ref{subsec:h-hitl} giới thiệu giao diện vận hành có người trong vòng lặp để dạy điểm và kiểm tra trước quỹ đạo, Mục~\ref{subsec:h-repro} nói về quy trình thí nghiệm tái lập được, và Mục~\ref{subsec:h-limits} về các giả định của mô hình. Đề tài không chế tạo phần cứng; ``phần cứng'' trong chương này là mô hình số của robot tham chiếu và của giàn.
+
+\subsection{Yêu cầu và kiến trúc tổng thể}
+\label{subsec:h-arch}
+
+\subsubsection{Yêu cầu kỹ thuật}
+
+Ba yêu cầu định hướng việc chọn công nghệ. Trước hết, hệ thống phải biểu diễn được một cánh tay bảy bậc tự do (\gls{dof}) đối xứng có hai đầu kẹp, trong đó đế cố định luân phiên giữa hai đầu. Tiếp theo, nó phải mô phỏng được động lực học vật rắn không trọng lực, thao tác khóa và nhả ổ neo, và đo được lực--mô-men phản lực trên giàn ba chiều. Cuối cùng, các phép tính động học ngược, gradient không gian rỗng và động lực học ngược phải nhanh đến mức bộ điều khiển chạy được ở một trăm lần mỗi giây, và toàn bộ tập kịch bản có thể được chạy tự động nhiều lần mà không phải chờ đợi lâu.
+
+\subsubsection{Lựa chọn công nghệ}
+
+Quyết định kiến trúc của dự án được ghi lại trong một văn bản riêng; Bảng~\ref{tab:h-stack} tóm tắt các thành phần và vai trò của chúng.
+
+\begin{table}[H]
+\centering
+\caption{Ngăn xếp phần mềm và vai trò của từng thành phần.}
+\label{tab:h-stack}
+\small
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textbf{Lớp} & \textbf{Thành phần} & \textbf{Vai trò trong đề tài} \\
+\midrule
+Phần mềm trung gian và điều khiển & \gls{ros} Jazzy (bản hỗ trợ dài hạn), \texttt{ros2\_control}, bộ điều khiển quỹ đạo khớp, \texttt{tf2} \cite{macenski2022robot} & Truyền thông, cây hệ tọa độ, gửi quỹ đạo khớp xuống mô phỏng \\
+Mô phỏng vật lý & Gazebo Harmonic qua \texttt{ros\_gz} \cite{koenig2004design} & Vi trọng lực, khóa và nhả đầu kẹp, cảm biến lực--mô-men tại giao diện đầu kẹp \\
+Động học và động lực học & Pinocchio \cite{carpentier2019pinocchio,carpentier2018analytical} & Cây động học từ một nguồn \gls{urdf}, Jacobian, \gls{rnea}, ma trận quán tính \\
+Tối ưu hóa & OSQP, với ProxQP là phương án thay thế \cite{stellato2020osqp,bambade2025proxqp} & Bộ giải \gls{qp} lồi của phương pháp M3 \\
+Trực quan hóa & RViz2, Foxglove Studio & Cây \texttt{tf2}, elip thao tác, đồ thị lực--mô-men tại ổ neo \\
+Môi trường & Bộ chứa dựng từ ảnh \texttt{osrf/ros:jazzy-desktop} & Tái lập môi trường phát triển và kiểm thử \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Pinocchio được chọn làm lõi động học vì hai lý do. Thư viện này tính Jacobian và \gls{rnea} bằng các thuật toán đệ quy trên cây khớp với chi phí thấp \cite{carpentier2019pinocchio,featherstone2008rigid}, đủ cho một chu kỳ điều khiển rất ngắn. Nó cũng đọc trực tiếp tệp \gls{urdf}, nên một nguồn mô tả hình học và quán tính duy nhất phục vụ cả lõi tính toán lẫn Gazebo. Quyết định kiến trúc ban đầu đặt mục tiêu duy trì hai cây động học, một cho mỗi đế, từ cùng một nguồn \gls{urdf}; nhờ Mệnh đề~\ref{prop:swap}, mục tiêu này đạt được bằng một cây duy nhất cùng phép hoán vị vectơ khớp (Mục~\ref{subsec:h-kin}).
+
+\subsubsection{Tách môi trường nhanh và môi trường vật lý đầy đủ}
+
+Hệ thống gồm hai môi trường chạy cùng một mô hình robot. Môi trường thứ nhất là lõi mô phỏng nhanh không giao diện đồ họa: bộ sinh kịch bản, bộ lập kế hoạch bước đi, ba bộ giải M1, M2, M3 và gói Pinocchio, tích phân chuyển động trực tiếp theo gia tốc khớp đã lệnh. Toàn bộ kịch bản của thí nghiệm so sánh E2 chạy trong môi trường này. Môi trường thứ hai là Gazebo Harmonic với đầy đủ động lực học tiếp xúc, chỉ dùng cho một tập con kịch bản của thí nghiệm E3, nơi lực--mô-men tính bằng \gls{rnea} được đối chiếu với số đo của cảm biến trong mô phỏng. Cách tách này giữ chi phí tính toán của E2 ở mức chấp nhận được, đồng thời cho một phép kiểm tra độc lập của mô hình động lực học bằng một bộ mô phỏng khác. Hình~\ref{fig:h-arch} mô tả luồng dữ liệu giữa các thành phần.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[box/.style={draw,rounded corners,align=center,minimum width=5.2cm,minimum height=1.0cm,font=\small},>=latex]
+  \node[box] (n1) at (0,6.2) {Bộ sinh kịch bản\\(theo hạt giống)};
+  \node[box] (n2) at (0,4.3) {Bộ lập kế hoạch bước đi\\(đồ thị $(a,\mathbf{f},\phi)$, Dijkstra)};
+  \node[box] (n3) at (0,2.4) {Bộ giải mức khớp\\M1 / M2 / M3 (OSQP)};
+  \node[box] (n4) at (0,0.5) {\texttt{inchworm\_kinematics}\\(Pinocchio: động học, $\mathbf{J}$, RNEA)};
+  \node[box] (g1) at (8.6,4.3) {\texttt{ros2\_control}\\(bộ điều khiển quỹ đạo khớp)};
+  \node[box] (g2) at (8.6,2.4) {Gazebo Harmonic, $g=0$\\\texttt{DetachableJoint}, cảm biến F/T};
+  \node[box] (g3) at (8.6,0.5) {Máy trạng thái đổi đế\\và điều khiển đầu kẹp};
+  \node[box,minimum width=13.8cm] (lg) at (4.3,-1.5) {Nhật ký JSONL theo chu kỳ $\to$ bảng, hình và kiểm định thống kê};
+  \draw[->] (n1) -- (n2);
+  \draw[->] (n2) -- (n3);
+  \draw[->] (n3) -- (n4);
+  \draw[->,dashed] (n3.east) -- node[above,font=\scriptsize]{quỹ đạo (E3)} (g1.west);
+  \draw[->] (g1) -- (g2);
+  \draw[->] (g3) -- (g2);
+  \draw[->,dashed] (g2.south west) -- node[above,font=\scriptsize,sloped]{lực--mô-men đo} (n4.north east);
+  \draw[->] (n4.south) -- (lg.north -| n4.south);
+  \draw[->] (g3.south) -- (lg.north -| g3.south);
+\end{tikzpicture}
+\caption{Kiến trúc hệ thống. Nét liền là đường chạy nhanh của thí nghiệm E2; nét đứt là đường chạy chỉ dùng cho kiểm chứng vật lý ở thí nghiệm E3.}
+\label{fig:h-arch}
+\end{figure}
+
+\subsubsection{Tổ chức gói phần mềm}
+
+Mã nguồn được chia thành sáu gói \gls{ros}, với phụ thuộc đi một chiều từ mô tả robot lên điều khiển và mô phỏng (Bảng~\ref{tab:h-pkgs}). Hai gói đầu, mô tả robot và động học, được trình bày chi tiết ở các mục sau; các gói còn lại hiện thực hóa những thành phần đã đặc tả ở Chương~\ref{sec:method} và Mục~\ref{subsec:h-sim}.
+
+\begin{table}[H]
+\centering
+\caption{Các gói \gls{ros} của hệ thống.}
+\label{tab:h-pkgs}
+\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{Gói} & \textbf{Nội dung} \\
+\midrule
+\texttt{inchworm\_description} & Mô hình robot dạng Xacro/\gls{urdf}, tệp khởi chạy hiển thị trong RViz2 \\
+\texttt{inchworm\_kinematics} & Lớp mô hình Pinocchio, động học ngược giải tích theo góc xoay khuỷu, phép đổi đế, \gls{rnea} và bộ kiểm thử đồng nhất thức \\
+\texttt{inchworm\_planner} & Các bộ giải M1, M2, M3 và bộ lập kế hoạch bước đi \\
+\texttt{inchworm\_control} & Cấu hình \texttt{ros2\_control}, máy trạng thái đổi đế, bộ điều khiển đầu kẹp \\
+\texttt{inchworm\_gazebo} & Thế giới vi trọng lực, giàn và ổ neo, plugin \texttt{DetachableJoint}, cảm biến lực--mô-men \\
+\texttt{inchworm\_perception} & Phần mở rộng tùy chọn: dẫn hướng thị giác theo mã nhận dạng cho bước ghép nối cuối \cite{olson2011apriltag,wang2016apriltag}; không thuộc đường chính của đề tài \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Thông số tham chiếu của robot}
+\label{subsec:h-params}
+
+Để kết quả mô phỏng có ý nghĩa kỹ thuật, các giới hạn vật lý của robot được neo vào bảng thông số công bố của cánh tay không gian GITAI Inchworm IN2 \cite{gitai2023in2}: tầm với, giới hạn truyền động và dung sai ghép nối nhờ đó phản ánh một hệ thống quỹ đạo thực. Bảng thông số này không cho hình học từng khâu, giới hạn vị trí khớp, dung sai hướng hay mô-men đỉnh, nên đặc tả nhiệm vụ cố định các giá trị còn thiếu và áp dụng giống nhau cho hai đầu để giữ cho chuỗi đối xứng. Bảng~\ref{tab:h-params} tách bạch giá trị lấy từ nguồn công bố với giá trị là giả định thiết kế.
+
+\begin{table}[H]
+\centering
+\caption{Thông số tham chiếu và nguồn gốc của từng giá trị.}
+\label{tab:h-params}
+\small
+\begin{tabularx}{\linewidth}{lXl}
+\toprule
+\textbf{Thông số} & \textbf{Giá trị} & \textbf{Nguồn} \\
+\midrule
+Số bậc tự do & $7$ khớp quay, $2$ đầu kẹp, cấu trúc S-R-S & Bảng thông số công bố \\
+Chiều dài duỗi thẳng & $2{,}0\,\mathrm{m}$ & Bảng thông số công bố \\
+Khối lượng toàn phần & $50\,\mathrm{kg}$ & Bảng thông số công bố \\
+Mô-men khớp liên tục & $368\,\mathrm{Nm}$ & Bảng thông số công bố \\
+Tốc độ khớp tối đa & $1{,}133\,\mathrm{rad/s}$; chế độ đưa vào ổ neo $0{,}569\,\mathrm{rad/s}$ & Bảng thông số công bố \\
+Độ chính xác định vị & $\pm1{,}0\,\mathrm{mm}$, dùng làm dung sai vị trí khi ghép nối & Bảng thông số công bố \\
+Phân bổ chiều dài & $d_g=0{,}10\,\mathrm{m}$, $L_1=L_2=0{,}90\,\mathrm{m}$ & Giả định thiết kế \\
+Giới hạn vị trí khớp & $\lvert q_i\rvert\le170^\circ$ (khớp xoay); $\lvert q_i\rvert\le160^\circ$ (khớp gập) & Giả định thiết kế \\
+Dung sai hướng khi ghép nối & $\le0{,}5^\circ$ & Giả định thiết kế \\
+Mô hình va chạm khâu & Viên nang bán kính $0{,}07\,\mathrm{m}$ dọc trục khâu & Giả định thiết kế \\
+Chu kỳ điều khiển & $100\,\mathrm{Hz}$ ($\Delta t=10\,\mathrm{ms}$) & Quyết định kiến trúc \\
+Gia tốc trọng trường & $0\,\mathrm{m/s^2}$ & Môi trường mô phỏng \\
+Mô hình ổ neo & Ổ cắm giàn cứng, cố định trong hệ quán tính & Giả định thiết kế \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Các giới hạn về mô-men và tốc độ được Chương~\ref{sec:method} dùng làm ràng buộc của bài toán \gls{qp}. Ba thông số chiều dài thỏa điều kiện $L_1=L_2$ cần cho Mệnh đề~\ref{prop:swap}, và bảng giới hạn khớp đối xứng qua phép đổi chỉ số $q_i\leftrightarrow q_{8-i}$ nên không thay đổi khi đổi đế.
+
+\subsection{Mô hình \gls{urdf} của robot đối xứng}
+\label{subsec:h-urdf}
+
+\subsubsection{Cấu trúc tệp Xacro}
+
+Robot được mô tả trong một tệp Xacro duy nhất. Đầu tệp khai báo các thuộc tính số: độ dài các đoạn tay, các giới hạn khớp (đã đổi sang radian), giới hạn tốc độ và mô-men, và các bán kính hiển thị và va chạm. Việc đặt mọi con số ở một chỗ giúp mô hình bám sát đặc tả nhiệm vụ và dễ rà soát. Phần thân tệp dùng hai macro để sinh các khâu theo mẫu: macro mô-đun khớp tạo một khâu hình cầu, còn macro ống cánh tay tạo một khâu gồm mô-đun khớp cộng một ống trụ đặc nối sang khớp kế tiếp. Dùng macro bảo đảm các khâu cùng loại có thông số y hệt nhau, điều kiện cần cho tính đối xứng của chuỗi.
+
+Tệp \gls{urdf} thô được sinh từ Xacro, và gói động học nạp nó qua chỉ mục gói \gls{ros} hoặc qua đường dẫn tương đối trong cây mã nguồn khi chạy ngoài môi trường \gls{ros}. Mỗi khớp là khớp quay quanh trục $z$ cục bộ, với vị trí và hướng gốc khớp cho theo Bảng~\ref{tab:m-urdf}. Giới hạn tốc độ trong \gls{urdf} là giá trị tối đa; mức thấp hơn khi đưa đầu kẹp vào ổ neo không nằm trong \gls{urdf} mà do bộ điều khiển áp dụng theo từng pha. Khâu cuối nối với khung công cụ bằng một khớp cố định, sao cho khung $\{B\}$ có trục $z$ hướng ngược vào thân cánh tay, đúng quy ước của phương trình~(4.1).
+
+\subsubsection{Khối lượng và quán tính}
+
+Mô hình quán tính thực hiện đúng phân bổ danh định của Bảng~\ref{tab:m-inertia}. Bảng~\ref{tab:h-links} cho biết khối lượng và vị trí khối tâm của từng loại khâu; tổng khối lượng bằng khối lượng công bố của robot, trong đó phần chuyển động chiếm hầu hết, còn đầu kẹp phía đế gắn cố định với ổ neo.
+
+\begin{table}[H]
+\centering
+\caption{Khối lượng và khối tâm của các khâu trong \gls{urdf}.}
+\label{tab:h-links}
+\small
+\begin{tabularx}{\linewidth}{lXcc}
+\toprule
+\textbf{Khâu} & \textbf{Nội dung} & \textbf{Khối lượng (kg)} & \textbf{Khối tâm $z$ (m)} \\
+\midrule
+\texttt{base\_link} & Đầu kẹp A, cố định vào ổ neo & 3,0 & 0 \\
+\texttt{link\_1}, \texttt{link\_2}, \texttt{link\_4}, \texttt{link\_6} & Mô-đun khớp & $4\times4{,}0=16{,}0$ & 0 \\
+\texttt{link\_3}, \texttt{link\_5} & Mô-đun khớp và ống tay & $2\times12{,}0=24{,}0$ & $-0{,}30$ \\
+\texttt{link\_7} & Mô-đun khớp và đầu kẹp đầu mút & 7,0 & $+0{,}0429$ \\
+\midrule
+\multicolumn{2}{l}{Tổng} & 50,0 & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Các mô-men quán tính không được nhập tay mà suy ra từ hình học. Với những khâu ghép từ nhiều phần, mô-men quanh khối tâm chung bằng tổng mô-men của từng phần quanh khối tâm riêng cộng thêm số hạng dịch trục của định lý trục song song, tức khối lượng nhân bình phương khoảng cách từ khối tâm riêng đến khối tâm chung. Với khâu mang ống tay, khối tâm chung bị kéo về phía ống vì ống nặng gấp đôi mô-đun, và chính số hạng dịch trục này làm mô-men quán tính ngang lớn gấp nhiều lần mô-men dọc trục. Cách tính tương tự áp dụng cho khâu cuối, nơi khối tâm lệch về phía đầu kẹp. Việc suy ra từ hình học bảo đảm các giá trị trong \gls{urdf} khớp hoàn toàn với Bảng~\ref{tab:m-inertia} mà không cần tra cứu rời rạc.
+
+\subsubsection{Hình học hiển thị và va chạm}
+
+Hình học hiển thị dùng hình cầu cho mô-đun khớp, hình trụ cho ống tay, và hai màu để phân biệt hai đầu kẹp, giúp nhận ra đế đang hoạt động trong RViz2 và Gazebo. Hình học va chạm gần đúng viên nang của đặc tả nhiệm vụ: mỗi ống tay gồm một hình trụ cộng hai hình cầu ở hai đầu, còn mô-đun khớp là hình cầu cùng bán kính. Bán kính va chạm lớn hơn bán kính hiển thị một chút, tạo biên an toàn cho khoảng cách dùng trong ràng buộc khoảng hở của phương pháp M3.
+
+Gói mô tả cũng cung cấp một tệp khởi chạy nạp Xacro, chạy \texttt{robot\_state\_publisher} và RViz2 cùng bộ phát trạng thái khớp có giao diện đồ họa. Đây là công cụ kiểm tra bằng mắt, bổ sung cho các phép kiểm thử số học ở mục sau.
+
+\subsection{Gói động học và động lực học}
+\label{subsec:h-kin}
+
+Mô hình \gls{urdf} chỉ mô tả robot; để dùng nó trong các bộ giải, cần một lớp phần mềm chuyển nó thành các đại lượng của Chương~\ref{sec:method}. Đó là vai trò của gói động học.
+
+\subsubsection{Lớp mô hình Pinocchio}
+
+Lớp \texttt{InchwormModel} nạp \gls{urdf} bằng Pinocchio, đặt trọng trường bằng không và xác định hai khung tham chiếu: khung đế $\{A\}$ và khung đầu mút $\{B\}$. Giới hạn vị trí, vận tốc và mô-men được đọc thẳng từ \gls{urdf}, nên bộ giải \gls{qp} và mô hình mô phỏng luôn cùng một nguồn số liệu. Bảng~\ref{tab:h-api} nối các phương thức của lớp với các đại lượng của Chương~\ref{sec:method}.
+
+\begin{table}[H]
+\centering
+\caption{Các phương thức của gói động học và đại lượng tương ứng ở Chương~\ref{sec:method}.}
+\label{tab:h-api}
+\small
+\begin{tabularx}{\linewidth}{lXl}
+\toprule
+\textbf{Phương thức} & \textbf{Chức năng} & \textbf{Tham chiếu} \\
+\midrule
+\texttt{fk} & Tư thế đầu mút $\mathbf{T}_{AB}(\mathbf{q})$; với đế B, dùng $\mathbf{P}\mathbf{q}$ & (4.1), (4.2) \\
+\texttt{body\_jacobian}, \texttt{spatial\_jacobian} & Jacobian thân và Jacobian không gian & Mục~\ref{subsec:m-kin} \\
+\texttt{manipulability}, \texttt{manipulability\_gradient} & Độ thao tác $w(\mathbf{q})$ và gradient theo công thức vết & (4.10) \\
+\texttt{normalized\_min\_singular\_value} & Giá trị suy biến nhỏ nhất của Jacobian đã chuẩn hóa đơn vị & Chỉ tiêu phụ \\
+\texttt{swap\_base\_state} & Hoán vị trạng thái khớp khi đổi đế & (4.3) \\
+\texttt{rnea\_torques\_and\_base\_wrench} & Mô-men khớp và lực tại ổ neo bằng \gls{rnea} & (4.6), (4.7) \\
+\texttt{momentum\_matrix\_and\_bias} & Ma trận động lượng và số hạng chỉ phụ thuộc vận tốc & (4.8) \\
+\texttt{mass\_matrix\_and\_bias} & Ma trận quán tính và số hạng Coriolis--ly tâm & (4.6), (4.11) \\
+\texttt{jdot\_dq} & Số hạng $\dot{\mathbf{J}}_b\dot{\mathbf{q}}$ cho gia tốc tham chiếu & (4.11) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Ba chi tiết đáng nói. Thứ nhất, phương thức hoán vị trạng thái chỉ đảo thứ tự các thành phần, đúng ánh xạ (4.3), vì Mệnh đề~\ref{prop:swap} bảo đảm cây với đế A và vectơ khớp $\mathbf{P}\mathbf{q}$ trùng chuỗi nhìn từ đầu B. Nhờ vậy bộ giải không cần hai mô hình và không có nguy cơ hai mô hình lệch quy ước trục.
+
+Thứ hai, lực tại ổ neo được lấy từ lực không gian của khớp đầu tiên sau khi chạy \gls{rnea}, rồi chuyển về hệ $\{A\}$, đúng phương trình~(4.7). Ma trận động lượng được dựng theo từng cột bằng cách chạy \gls{rnea} với gia tốc là các vectơ đơn vị và vận tốc bằng không, còn số hạng chỉ phụ thuộc vận tốc là kết quả khi gia tốc bằng không; đó chính là đặc trưng nêu trong Mệnh đề~\ref{prop:momentum}.
+
+Thứ ba, gradient độ thao tác dùng công thức vết của phương trình~(4.10), trong đó đạo hàm của Jacobian được lấy bằng sai phân trung tâm với bước nhỏ, nên không cần đạo hàm giải tích bậc hai. Tại các cấu hình mà độ thao tác gần bằng không, hàm trả về gradient bằng không để tránh chia cho một số quá nhỏ.
+
+\subsubsection{Động học ngược giải tích}
+
+Hàm động học ngược giải tích hiện thực phương trình~(4.4). Với tư thế đích, góc xoay khuỷu và nhánh khuỷu cho trước, hàm xác định vị trí cổ tay, từ khoảng cách vai--cổ tay suy ra góc khuỷu, rồi dựng hướng đoạn vai--khuỷu từ trục vai--cổ tay quay đi một góc bằng góc xoay khuỷu. Ba góc của khớp cầu vai và ba góc của khớp cầu cổ tay được trích từ các ma trận quay tương ứng bằng phân rã Euler kiểu $ZYZ$. Khi tư thế đích nằm ngoài tầm với, hàm báo lỗi thay vì trả về nghiệm gần đúng.
+
+Hàm này có hai giới hạn cần nhớ khi dùng trong bộ lập kế hoạch. Nó không kiểm tra giới hạn khớp, vì việc loại các nghiệm vi phạm giới hạn thuộc về phép kiểm tra khả thi cung (Mục~\ref{subsec:m-gait}). Và vectơ tham chiếu dùng để đo góc xoay khuỷu phải đổi hướng khi trục vai--cổ tay gần song song với trục $z$, nên góc này không liên tục qua ngưỡng đó; bộ lập kế hoạch vì vậy bám theo nghiệm bằng phép tiếp diễn dọc đường đầu mút thay vì giải độc lập từng điểm.
+
+\subsubsection{Bộ kiểm thử đồng nhất thức}
+
+Một bộ kiểm thử tự động đối chiếu mô hình Pinocchio với các kết quả của Chương~\ref{sec:method} và với một phép \gls{rnea} viết tay độc lập, nằm trong tập lệnh kiểm chứng của đặc tả toán học. Cách làm này tránh tình huống thư viện và đặc tả cùng mắc một lỗi mà không bị phát hiện. Các phép kiểm tra được liệt kê trong Bảng~\ref{tab:h-tests}; mỗi dòng gồm đồng nhất thức được kiểm, số mẫu và ngưỡng sai số chấp nhận.
+
+\begin{table}[H]
+\centering
+\caption{Phép kiểm tra của gói động học và tiêu chí đạt.}
+\label{tab:h-tests}
+\small
+\begin{tabularx}{\linewidth}{Xcc}
+\toprule
+\textbf{Phép kiểm tra} & \textbf{Số mẫu} & \textbf{Ngưỡng sai số} \\
+\midrule
+Cấu hình không: giới hạn, đầu mút tại $(0,0,2)$, $\mathbf{R}=\mathrm{diag}(1,-1,-1)$ & $1$ & $10^{-12}$ \\
+Mệnh đề~\ref{prop:swap}: $\mathbf{T}(\mathbf{P}\mathbf{q})\mathbf{T}(\mathbf{q})=\mathbf{I}$ & $1000$ & $10^{-12}$ \\
+Mệnh đề~\ref{prop:jac}: hệ thức Jacobian và bất biến của $w$ & $50$ & $10^{-10}$ \\
+Jacobian và $\nabla w$ so với sai phân hữu hạn & $1$ & $10^{-5}$, $10^{-6}$ \\
+Mệnh đề~\ref{prop:momentum}: phân tích $\mathbf{A}\ddot{\mathbf{q}}+\mathbf{b}$ và đối chiếu bản \gls{rnea} viết tay & $20$ & $10^{-12}$, $10^{-9}$ \\
+$\mathbf{M}\ddot{\mathbf{q}}+\mathbf{h}$ so với mô-men của \gls{rnea} & $20$ & $10^{-11}$ \\
+$\dot{\mathbf{J}}_b\dot{\mathbf{q}}$ so với sai phân hữu hạn & $1$ & $10^{-6}$ \\
+Động học ngược: $\mathrm{FK}(\mathrm{IK}(\mathbf{T}_d))=\mathbf{T}_d$ (hai nhánh khuỷu, ba góc xoay) & $180$ & $10^{-10}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Bộ kiểm thử chạy bằng \texttt{pytest} trong bộ chứa phát triển. Kết quả đo cụ thể được báo cáo ở Chương~\ref{sec:experiments}, nơi thí nghiệm E1 nâng phép kiểm tra Mệnh đề~\ref{prop:swap} lên quy mô lớn hơn nhiều.
+
+\subsection{Môi trường mô phỏng vi trọng lực}
+\label{subsec:h-sim}
+
+Sau mô hình robot là môi trường nơi robot hoạt động: giàn, ổ neo, vật cản và quy trình đổi đế.
+
+\subsubsection{Giàn ba chiều và ổ neo}
+
+Giàn là một khung trực giao dạng mô-đun gồm các thanh trụ mảnh và các ổ cắm ghép nối tiêu chuẩn, khoảng cách giữa hai ổ cắm kề nhau nằm trong khoảng từ $0{,}8$ đến $1{,}4\,\mathrm{m}$ (Bảng~\ref{tab:h-truss}). Ổ cắm là điểm bám của đầu kẹp. Theo giả định thiết kế, ổ cắm cứng và đứng yên trong hệ quán tính, nên lực đo tại đó là tải mà một ổ neo thật phải chịu chứ không làm giàn chuyển động.
+
+\begin{table}[H]
+\centering
+\caption{Các lớp kịch bản và thông số của giàn.}
+\label{tab:h-truss}
+\small
+\begin{tabularx}{\linewidth}{lXl}
+\toprule
+\textbf{Nội dung} & \textbf{Mô tả} & \textbf{Hạt giống} \\
+\midrule
+Di chuyển phẳng & Từ bốn bước trở lên trên một mặt giàn, không đến bốn vật cản & $0$--$19$ \\
+Chuyển mặt $90^\circ$ & Từ bốn bước trở lên qua góc giữa hai mặt vuông góc, không đến bốn vật cản & $20$--$39$ \\
+Địa hình chật & Từ bốn bước trở lên với bốn đến tám thanh hoặc mô-đun nhô ra buộc robot đổi tư thế khuỷu & $40$--$59$ \\
+Tập hiệu chỉnh & Tập riêng để chọn trọng số, loại khỏi báo cáo kết quả & $100$--$119$ \\
+\midrule
+Bước lưới giàn & Từ $0{,}8$ đến $1{,}4\,\mathrm{m}$ & \\
+Bán kính thanh giàn & $0{,}02\,\mathrm{m}$ & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Kịch bản được tạo bởi một bộ sinh chỉ phụ thuộc vào hạt giống: ổ neo xuất phát và đích, bước lưới, vị trí và kích thước vật cản đều được suy ra từ hạt giống, nên hai lần chạy cùng hạt giống cho hai tệp kịch bản trùng từng byte.
+
+\subsubsection{Máy trạng thái đổi đế}
+
+Một bước đi gồm nhả đầu kẹp, chuyển đầu mút tới ổ neo kế tiếp, khóa đầu kẹp rồi đổi đế. Một máy trạng thái hữu hạn (\gls{fsm}) điều phối chuỗi này (Hình~\ref{fig:h-fsm}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[st/.style={draw,rounded corners,align=center,minimum width=3.6cm,minimum height=1.0cm,font=\small},>=latex]
+  \node[st] (s1) at (0,2) {GIỮ\\(đế khóa, đầu mút tự do)};
+  \node[st] (s2) at (5.6,2) {DI CHUYỂN\\(M1 / M2 / M3)};
+  \node[st] (s3) at (11.2,2) {ĐƯA VÀO\\(tốc độ thấp)};
+  \node[st] (s4) at (11.2,0) {CHỒNG LẤP\\(hai đầu khóa)};
+  \node[st] (s5) at (5.6,0) {NHẢ\\(đế cũ)};
+  \node[st] (s6) at (0,0) {ĐỔI ĐẾ\\ $\mathbf{q}'=\mathbf{P}\mathbf{q}$};
+  \draw[->] (s1) -- (s2);
+  \draw[->] (s2) -- (s3);
+  \draw[->] (s3) -- (s4);
+  \draw[->] (s4) -- (s5);
+  \draw[->] (s5) -- (s6);
+  \draw[->] (s6) -- (s1);
+\end{tikzpicture}
+\caption{Máy trạng thái của một bước đi. Trong pha chồng lấp, cả hai đầu kẹp cùng khóa và cánh tay đứng yên; phép đổi đế chỉ gán lại nhãn đầu A, B và hoán vị trạng thái khớp theo (4.3).}
+\label{fig:h-fsm}
+\end{figure}
+
+Diễn biến của một bước như sau. Ở pha giữ, đế đang hoạt động khóa vào ổ cắm và đầu mút tự do. Ở pha di chuyển, bộ giải mức khớp lệnh quỹ đạo khớp cho đầu mút tiến về ổ neo đích. Khi đã gần ổ neo, robot chuyển sang pha đưa vào với tốc độ khớp thấp hơn, cho tới khi sai số tư thế nằm trong dung sai ghép nối. Lúc này đầu mút khóa vào ổ cắm, và cả hai đầu cùng bám giàn trong pha chồng lấp. Đây là khoảnh khắc đóng vòng kín: tư thế tương đối giữa hai ổ cắm phải bằng đúng tư thế đầu mút mà động học cho ra (Mục~\ref{subsec:m-kin}), và sai lệch giữa hai vế là chỉ số liên tục của phép đổi đế mà thí nghiệm E1 báo cáo. Cuối cùng, đế cũ được nhả, trạng thái được hoán vị theo (4.3), và đầu kẹp vừa ghép nối trở thành đế của bước kế tiếp.
+
+\subsubsection{Thế giới mô phỏng và bước thời gian vật lý}
+
+Trước khi nói đến cơ cấu khóa và cảm biến, cần biết bộ mô phỏng được cấu hình ra sao, vì bước thời gian và cách khai báo động cơ vật lý quyết định độ tin cậy của số đo lực. Thế giới Gazebo được mô tả trong một tệp SDF duy nhất (Bảng~\ref{tab:h-gz-world}). Trọng trường và từ trường đều đặt bằng không, đúng giả thiết vi trọng lực của Chương~\ref{sec:method}. Bước thời gian vật lý là một mili-giây, nhỏ hơn mười lần chu kỳ điều khiển, nên giữa hai lệnh liên tiếp của bộ điều khiển động lực học tiếp xúc được tích phân mười bước; nhờ vậy số đo của cảm biến, lấy mẫu ở một trăm lần mỗi giây, không bị lệch pha đáng kể so với lệnh.
+
+\begin{table}[H]
+\centering
+\caption{Cấu hình thế giới và vật lý của Gazebo Harmonic.}
+\label{tab:h-gz-world}
+\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{Nội dung} & \textbf{Cấu hình} \\
+\midrule
+Tệp thế giới & \texttt{truss\_zerog.sdf} (một thế giới, một giàn tĩnh) \\
+Gia tốc trọng trường, từ trường & $(0,0,0)\,\mathrm{m/s^2}$; từ trường bằng không \\
+Bước thời gian vật lý & $0{,}001\,\mathrm{s}$ ($1\,\mathrm{kHz}$); hệ số thời gian thực $1{,}0$ \\
+Động cơ vật lý và bộ giải ràng buộc & Khối \texttt{physics} khai báo kiểu \texttt{ignored}; không chọn riêng động cơ và không có khối tham số ODE, nên dùng động cơ vật lý và tham số bộ giải mặc định của Gazebo Harmonic (DART) \\
+Hệ thống nạp vào thế giới & Vật lý, lệnh người dùng, bộ phát cảnh, cảm biến (kết xuất \texttt{ogre2}), lực--mô-men \\
+Giàn & Một khâu tĩnh \texttt{truss\_link}: hai thanh ray ngang và hai thanh ray đứng bán kính $0{,}02\,\mathrm{m}$, dài $2{,}2\,\mathrm{m}$, tạo góc $90^\circ$; một thanh vật cản dài $1{,}2\,\mathrm{m}$; năm dấu ổ cắm A0, A1, A2, B1, B2 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Có hai điểm cần lưu ý khi đọc bảng. Thứ nhất, đề tài không điều chỉnh tham số bộ giải ràng buộc, nên các số đo trong thí nghiệm E3 phản ánh hành vi của cấu hình mặc định và độ nhạy của kết quả với các tham số này chưa được khảo sát. Thứ hai, năm ổ cắm của giàn trong thế giới này chỉ là dấu hiển thị, không có hình học va chạm; vị trí khóa do bộ điều khiển quyết định, không do ổ cắm cưỡng bức, như sẽ nói ở mục giới hạn.
+
+\subsubsection{Plugin \texttt{DetachableJoint} và cảm biến lực--mô-men}
+
+Việc khóa và nhả đầu kẹp trong Gazebo Harmonic dùng hệ thống \texttt{DetachableJoint}, cho phép tạo rồi hủy một khớp cố định giữa một khâu của robot và một khâu của giàn ngay khi mô phỏng đang chạy. Mỗi đầu kẹp mang một cảm biến lực--mô-men sáu trục gắn tại khớp đầu tiên của đầu đó, đo lực và mô-men truyền qua khớp; số đo này chính là đại lượng đem so với lực tại ổ neo tính bằng \gls{rnea} trong thí nghiệm E3.
+
+\paragraph{Cấu hình khóa.} Mỗi đầu kẹp có một plugin riêng, gắn khâu đầu kẹp của robot với khâu tĩnh của giàn (Bảng~\ref{tab:h-detach}). Lệnh gắn và nhả được gửi qua các chủ đề rỗng; trạng thái khóa được phát ngược lại dưới dạng chuỗi ký tự. Chuỗi bản tin đi qua cầu nối giữa \gls{ros} và Gazebo, nên máy trạng thái đổi đế chạy hoàn toàn ở phía \gls{ros}.
+
+\begin{table}[H]
+\centering
+\caption{Cấu hình plugin \texttt{DetachableJoint} của hai đầu kẹp.}
+\label{tab:h-detach}
+\scriptsize
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textbf{Tham số} & \textbf{Đầu kẹp A} & \textbf{Đầu kẹp B} \\
+\midrule
+Khâu cha (robot) & \texttt{base\_link} & \texttt{link\_7} \\
+Mô hình và khâu con (giàn) & \texttt{truss\_structure::truss\_link} & \texttt{truss\_structure::truss\_link} \\
+Chủ đề gắn & \texttt{/inchworm/grapple\_a/attach} & \texttt{/inchworm/grapple\_b/attach} \\
+Chủ đề nhả & \texttt{/inchworm/grapple\_a/detach} & \texttt{/inchworm/grapple\_b/detach} \\
+Chủ đề trạng thái & \texttt{/inchworm/grapple\_a/state} & \texttt{/inchworm/grapple\_b/state} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Trình tự đổi đế và độ trễ.} Máy trạng thái đổi đế (Hình~\ref{fig:h-fsm}) điều khiển các chủ đề trên theo trình tự cố định, với các thông số ở Bảng~\ref{tab:h-swap-par}. Khi khởi động, đầu A được gắn và đầu B được nhả. Trước khi khóa đầu mới, robot phải gần như đứng yên; nếu không, khớp cố định được tạo ra giữa hai khâu đang chuyển động sẽ truyền một xung lực vào giàn. Sau khi khóa, hai đầu cùng bám giàn một khoảng ngắn để quá độ lực tắt dần trước khi đầu cũ được nhả; thời gian giữ sau khi nhả cho phép khớp cũ biến mất hoàn toàn trước khi hoán vị nhãn đế. Các khoảng chờ là tham số cấu hình và chưa được tối ưu hóa.
+
+\begin{table}[H]
+\centering
+\caption{Thông số của trình tự đổi đế trong mô phỏng.}
+\label{tab:h-swap-par}
+\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{Bước} & \textbf{Thông số} \\
+\midrule
+Chờ ổn định & Chuẩn vận tốc khớp $\lVert\dot{\mathbf{q}}\rVert_2<10^{-3}\,\mathrm{rad/s}$; chờ tối đa $3\,\mathrm{s}$, quá hạn thì ghi cảnh báo \\
+Khóa chồng lấp & Gửi lệnh gắn đầu mới, giữ $0{,}25\,\mathrm{s}$ \\
+Nhả đế cũ & Gửi lệnh nhả đầu cũ, giữ $0{,}15\,\mathrm{s}$ \\
+Hoán vị trạng thái & Đổi nhãn đế $\mathrm{A}\leftrightarrow\mathrm{B}$; lệnh khớp của đế đang hoạt động ánh xạ sang \texttt{joint\_1}--\texttt{joint\_7} qua $\mathbf{P}\mathbf{q}$ \\
+Kiểu bản tin & Lệnh gắn và nhả: bản tin rỗng; trạng thái khóa: chuỗi ký tự \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trong thí nghiệm E3, trình tự này được chạy với dung sai chờ ổn định $10^{-2}\,\mathrm{rad/s}$ và độ trễ khóa $0{,}20\,\mathrm{s}$ thay cho các giá trị ở Bảng~ef{tab:h-swap-par}; các giá trị này được ghi lại cùng cấu hình thí nghiệm ở Chương~ef{sec:experiments}.
+
+\paragraph{Cảm biến lực--mô-men.} Hai cảm biến có cùng tần số lấy mẫu nhưng khác khung đo và chiều đo (Bảng~\ref{tab:h-ft}), vì cảm biến A nằm ở phía cha của khớp~1 còn cảm biến B nằm ở phía con của khớp~7. Khai báo đối xứng như vậy làm cho cả hai cảm biến cùng đo lực mà robot tác dụng lên giàn thông qua đầu kẹp tương ứng, bất kể đầu nào đang là đế. Mô hình cảm biến không khai báo nhiễu, nên số đo là lý tưởng về phương diện nhiễu; sai khác với \gls{rnea} do vậy chủ yếu phản ánh sai khác động lực học và rời rạc hóa thời gian, không phải nhiễu đo.
+
+\begin{table}[H]
+\centering
+\caption{Cấu hình cảm biến lực--mô-men sáu trục.}
+\label{tab:h-ft}
+\scriptsize
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textbf{Tham số} & \textbf{Cảm biến A} & \textbf{Cảm biến B} \\
+\midrule
+Tên cảm biến & \texttt{ft\_sensor\_a} & \texttt{ft\_sensor\_b} \\
+Gắn tại khớp & \texttt{joint\_1} & \texttt{joint\_7} \\
+Khung đo & \texttt{parent} & \texttt{child} \\
+Chiều đo & \texttt{parent\_to\_child} & \texttt{child\_to\_parent} \\
+Chủ đề & \texttt{/inchworm/ft\_a} & \texttt{/inchworm/ft\_b} \\
+Tần số lấy mẫu & $100\,\mathrm{Hz}$ & $100\,\mathrm{Hz}$ \\
+Nhiễu đo & Không khai báo & Không khai báo \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Chuyển số đo về hệ đế.} Để phép so sánh với \gls{rnea} có nghĩa, ba quy ước phải thống nhất. Một là điểm quy chiếu: lực tại ổ neo trong Chương~\ref{sec:method} lấy mô-men quanh gốc của hệ đế đang hoạt động, trong khi cảm biến đo quanh gốc riêng của nó. Hai là hệ tọa độ biểu diễn: số đo phải được chuyển về hệ đế bằng ma trận quay giữa hai hệ. Ba là dấu: lực tại ổ neo là lực do ổ neo tác dụng lên robot, còn tải lên giàn là giá trị ngược dấu, và chiều dương của cảm biến phụ thuộc cách khai báo khung và chiều đo ở Bảng~\ref{tab:h-ft}. Sau mỗi lần đổi đế hai cảm biến cũng đổi vai trò, nên bộ ghi nhật ký chọn cảm biến theo nhãn của đế đang hoạt động. Cụ thể, cảm biến A đo tại khớp~1, cách gốc khung đế $\{A\}$ một đoạn $\mathbf{p}_{01}=(0,0,d_g)^\top$ dọc trục $z$. Gọi $(\mathbf{f}_1,\mathbf{n}_1)$ là lực và mô-men đo được, biểu diễn trong khung của khớp~1, và ${}^{0}\mathbf{R}_1$ là ma trận quay từ khung đó về khung đế. Lực không đổi khi dời điểm quy chiếu, còn mô-men phải cộng thêm thành phần cánh tay đòn:
+\[
+\mathbf{F}_{\mathrm{base}}={}^{0}\mathbf{R}_1\mathbf{f}_1,\qquad
+\mathbf{M}_{\mathrm{base}}={}^{0}\mathbf{R}_1\mathbf{n}_1+\mathbf{p}_{01}\times\bigl({}^{0}\mathbf{R}_1\mathbf{f}_1\bigr),
+\]
+đúng dạng của phương trình~(4.7) ở Chương~\ref{sec:method}. Cánh tay đòn $d_g$ dài $0{,}10\,\mathrm{m}$, nên mỗi một trăm newton lực ngang làm mô-men lệch mười newton-mét; bỏ qua số hạng này là một sai số hệ thống chứ không phải sai số nhỏ. Với đế B, cùng công thức được áp dụng cho vectơ khớp đã hoán vị $\mathbf{P}\mathbf{q}$ và số đo của cảm biến B.
+
+\paragraph{Kiểm tra độ ổn định tại ổ neo.} Khớp cố định của \texttt{DetachableJoint} phải giữ chân đế đứng yên trong hệ quán tính; nếu nó trôi, lực--mô-men đo ở pha giữ sẽ lệch dần khỏi giá trị \gls{rnea}. Vì vậy độ ổn định tại ổ neo không được kiểm bằng một phép thử riêng mà được phản ánh trong sai lệch căn quân phương chuẩn hóa của thí nghiệm E3 (Mục~\ref{subsec:e-e3}); một giá trị bất thường ở pha giữ là dấu hiệu cần xem xét lại cấu hình khóa trước khi quy kết sai khác cho mô hình động lực học.
+
+\subsubsection{Điều khiển \texttt{ros2\_control} trong mô phỏng}
+
+Lệnh khớp từ bộ giải đi vào Gazebo qua \texttt{ros2\_control}. Giao diện phần cứng là plugin \texttt{gz\_ros2\_control/GazeboSimSystem}, khai báo cho mỗi khớp một giao diện lệnh vị trí và ba giao diện trạng thái: vị trí, vận tốc và lực khớp. Bộ quản lý điều khiển chạy ở một trăm lần mỗi giây, trùng chu kỳ của bộ giải mức khớp. Hai bộ điều khiển được nạp: bộ phát trạng thái khớp, phát ở cùng tần số, và bộ điều khiển quỹ đạo khớp nhận chuỗi điểm qua hành động \texttt{FollowJointTrajectory} và nội suy giữa chúng (Bảng~\ref{tab:h-ctrl}).
+
+\begin{table}[H]
+\centering
+\caption{Cấu hình \texttt{ros2\_control} của mô hình mô phỏng.}
+\label{tab:h-ctrl}
+\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{Thành phần} & \textbf{Cấu hình} \\
+\midrule
+Giao diện phần cứng & \texttt{gz\_ros2\_control/GazeboSimSystem}; bảy khớp, lệnh vị trí; trạng thái vị trí, vận tốc, lực \\
+Tần số bộ quản lý điều khiển & $100\,\mathrm{Hz}$ \\
+Bộ phát trạng thái khớp & $100\,\mathrm{Hz}$ \\
+Bộ điều khiển quỹ đạo khớp & Lệnh vị trí; phát trạng thái $100\,\mathrm{Hz}$, giám sát hành động $20\,\mathrm{Hz}$; không nhận mục tiêu một phần số khớp; vòng kín; dung sai vận tốc dừng $0{,}01\,\mathrm{rad/s}$ \\
+Hệ số tỉ lệ vị trí & $5{,}0$ (thay cho mặc định $0{,}1$) \\
+Khoảng cách điểm quỹ đạo & Mặc định $0{,}05\,\mathrm{s}$ giữa hai điểm liên tiếp do máy trạng thái đổi đế gửi \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Hệ số tỉ lệ vị trí đáng nói riêng. Giao diện lệnh vị trí của Gazebo chuyển sai lệch giữa vị trí lệnh và vị trí đo thành lệnh vận tốc tỉ lệ với sai lệch đó. Với hệ số mặc định thấp, khớp bám lệnh chậm và tụt pha đáng kể so với quỹ đạo tham chiếu; hệ quả là gia tốc thực khác gia tốc mà bộ giải đã dùng để tính lực, và so sánh lực ở thí nghiệm E3 mất ý nghĩa. Hệ số được nâng lên để khử độ trễ này. Cần nhớ rằng mô-men khớp không phải đại lượng được điều khiển trực tiếp ở giao diện vị trí; giới hạn mô-men chỉ được áp dụng ở bộ giải M3 phía trên, không phải ở tầng điều khiển thấp.
+
+\subsection{Giao diện vận hành Human-in-the-Loop và dạy điểm công nghiệp (Teach Pendant / Digital Twin)}
+\label{subsec:h-hitl}
+
+Hệ thống ở các mục trước chạy tự động từ kịch bản đến nhật ký, nhưng một robot bám giàn ngoài quỹ đạo không thể chỉ chạy tự động: thao tác viên từ mặt đất thường giám sát, dạy điểm và phê duyệt từng chuỗi chuyển động trước khi robot thực hiện, một mô hình vận hành có người trong vòng lặp đã được áp dụng cho robot di chuyển trên cấu trúc trạm vũ trụ \cite{nechyba1994sm}. Cánh tay tham chiếu IN2 \cite{gitai2023in2} thuộc lớp robot này, và quy trình tích hợp một robot công nghiệp thực tế quen thuộc với cách làm ấy: dạy điểm bằng tay cầm dạy, chạy thử khô, rồi mới chạy tự động. Để nối liền bộ giải của Chương~\ref{sec:method} với quy trình đó, đề tài xây dựng một giao diện web mô phỏng tay cầm dạy trên một bản sao số của robot; giao diện này là công cụ tương tác, không phải nguồn dữ liệu của các thí nghiệm E1--E3.
+
+\paragraph{Ba chế độ vận hành.} Giao diện phân biệt ba chế độ, mỗi chế độ ứng với một mức rủi ro (Bảng~\ref{tab:h-hitl}). Ở chế độ \texttt{TEACH}, thao tác viên đưa robot tới tư thế mong muốn bằng cách dịch chuyển tay và ghi lại tư thế đó thành điểm dạy. Ở chế độ \texttt{DRY-RUN}, chương trình được duyệt nhưng robot không chuyển động: với mỗi lệnh di chuyển, giao diện chỉ vẽ lại đường đi và hiển thị tư thế đích bằng một mô hình bóng. Chỉ ở chế độ \texttt{PLAY}, các lệnh mới được thực thi.
+
+\begin{table}[H]
+\centering
+\caption{Chế độ vận hành và các chức năng của giao diện dạy điểm.}
+\label{tab:h-hitl}
+\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{Thành phần} & \textbf{Chức năng} \\
+\midrule
+\texttt{TEACH} & Dịch chuyển tay và dạy điểm; không chạy chương trình \\
+\texttt{DRY-RUN} & Duyệt từng lệnh, chỉ hiển thị đường đi dự kiến và mô hình bóng; không đổi đế, không chuyển động thật \\
+\texttt{PLAY} & Thực thi từng lệnh hoặc toàn bộ chương trình \\
+Dịch chuyển \texttt{JOINT} & Điều chỉnh từng khớp $q_1,\dots,q_7$ trong giới hạn khớp, theo bước nhỏ hoặc thanh trượt \\
+Dịch chuyển \texttt{CARTESIAN} & Dịch hoặc xoay đầu mút theo ba trục tịnh tiến và ba góc, với ba mức bước ($10$, $50$, $100\,\mathrm{mm}$ kèm $2^\circ$, $5^\circ$, $10^\circ$); nghiệm lấy từ động học ngược số \\
+Dịch chuyển \texttt{SWIVEL} & Quay góc xoay khuỷu $\phi$ trong khoảng $\pm180^\circ$, giữ nguyên tư thế đầu mút (phương trình~(4.4)) \\
+\texttt{SWAP BASE} & Đổi đế theo phép hoán vị $\mathbf{q}'=\mathbf{P}\mathbf{q}$ (phương trình~(4.3)) \\
+Điểm dạy \texttt{P001}, \texttt{P002}, \ldots & Lưu vectơ khớp kèm nhãn đế đang hoạt động; thành lệnh di chuyển trong chương trình \\
+Mô hình bóng (Ghost Preview) & Bản sao mờ của robot ở tư thế đích; đường đi xanh nếu an toàn, đỏ nếu vi phạm \\
+\texttt{SERVO}, \texttt{E-STOP}, \texttt{RESET} & Cấp hoặc cắt nguồn truyền động; dừng khẩn cấp và hủy chương trình; đưa hệ về trạng thái đầu \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Dịch chuyển theo ba không gian.} Ba kiểu dịch chuyển phục vụ ba nhu cầu khác nhau. Dịch chuyển theo không gian khớp cho thao tác viên kiểm soát trực tiếp từng khớp, hữu ích khi cần tránh một giới hạn hoặc tháo robot khỏi cấu hình nguy hiểm. Dịch chuyển theo không gian Đề-các thuận tiện khi mục tiêu là đưa đầu mút tới một vị trí trên giàn; mỗi bước tính một tư thế mới rồi giải động học ngược, và nếu bộ giải không hội tụ thì robot giữ nguyên chứ không chuyển sang một nghiệm không kiểm chứng. Dịch chuyển theo góc xoay khuỷu là chỗ giao diện thể hiện rõ nhất tính dư thừa của robot: khi quay $\phi$, đầu mút đứng yên còn khuỷu quét quanh trục vai--cổ tay, tức chuyển động trong không gian rỗng của Mục~\ref{subsec:m-kin}; nghiệm chỉ được nhận khi mọi khớp còn nằm trong giới hạn. Nhờ đó thao tác viên có thể xoay khuỷu tránh một thanh giàn mà không làm lệch điểm kẹp.
+
+\paragraph{Đổi đế và dạy điểm kiểm tra giàn.} Lệnh \texttt{SWAP BASE} thực hiện đúng phép đổi đế của Mệnh đề~\ref{prop:swap}: khung đế được dời tới đầu mút, vectơ khớp bị đảo thứ tự, và nhãn đế đang hoạt động đổi chỗ. Nếu đầu mút còn cách ổ cắm gần nhất quá một khoảng ngắn thì giao diện đưa đầu mút vào ổ cắm bằng động học ngược trước khi đổi; không đạt được thì lệnh bị từ chối. Mỗi điểm dạy nhận một mã ba chữ số \texttt{P001}, \texttt{P002}, \ldots{} và lưu vectơ khớp cùng đế đang hoạt động; các điểm này, cùng lệnh đổi đế và lệnh quét kiểm tra tấm panel, ghép thành một chương trình có thể duyệt tiến, lùi, xuất và nạp lại dưới dạng tệp JSON. Hai chương trình mẫu, một trên mặt phẳng và một qua góc $90^\circ$, tương ứng với hai lớp kịch bản đầu của thí nghiệm.
+
+\paragraph{Kiểm tra trước quỹ đạo bằng mô hình bóng.} Đây là chức năng làm nên giá trị của chế độ \texttt{DRY-RUN}. Với mỗi lệnh di chuyển, giao diện lấy hai mươi lăm mẫu nội suy tuyến tính trong không gian khớp giữa tư thế hiện tại và tư thế đích, kiểm tra từng mẫu, rồi vẽ đường đi của đầu mút màu xanh nếu mọi mẫu an toàn và màu đỏ nếu có một mẫu vi phạm; đồng thời mô hình bóng hiển thị tư thế đích. Phép kiểm tra gồm ba điều kiện: không có khớp nào cách giới hạn của nó dưới khoảng một phần năm mươi radian, độ thao tác $w(\mathbf{q})$ ở Mục~\ref{subsec:m-kin} không dưới ngưỡng $0{,}03$ để tránh kỳ dị, và đầu mút không rơi ra ngoài hộp bao thô của giàn. Cảnh báo vi phạm được hiển thị trên giao diện nhưng việc cho chạy hay không vẫn thuộc về thao tác viên; đó chính là vai trò của con người trong vòng lặp, và sự chậm trễ một bước chạy thử rẻ hơn nhiều so với một va chạm hoặc một cấu hình kỳ dị trong chu trình tự động.
+
+\paragraph{Phạm vi và giới hạn.} Giao diện là một mẫu thử nghiệm, và cần phân biệt rõ với lõi tính toán. Phép kiểm tra va chạm dùng hộp bao thô thay vì khoảng cách viên nang của Chương~\ref{sec:method}. Nội suy giữa hai điểm dạy tuyến tính trong không gian khớp, khác với đường thẳng của đầu mút mà bộ lập kế hoạch bước đi của Mục~\ref{subsec:m-gait} dùng. Giàn hiển thị là một mô hình trực quan riêng, không trùng với giàn của thế giới Gazebo ở Bảng~\ref{tab:h-gz-world}. Lực--mô-men hiển thị trên giao diện là ước lượng chỉ thị tính theo một công thức kinh nghiệm, không phải kết quả \gls{rnea}; vì vậy nó chỉ giúp thao tác viên nhận ra xu hướng, và mọi số liệu định lượng trong Chương~\ref{sec:experiments} đều lấy từ lõi Pinocchio và từ Gazebo. Đưa quy trình dạy điểm này lên một robot thật còn cần thêm kiểm tra va chạm đầy đủ và giao tiếp với bộ điều khiển thật.
+
+\subsection{Quy trình thí nghiệm có thể tái lập}
+\label{subsec:h-repro}
+
+Một kết quả thực nghiệm chỉ thuyết phục khi người khác dựng lại được môi trường và chạy lại ra cùng con số. Vì thế toàn bộ quy trình được thiết kế để tái lập từ mã nguồn.
+
+\subsubsection{Bộ chứa phát triển}
+
+Môi trường được dựng từ một tệp mô tả bộ chứa dựa trên ảnh \texttt{osrf/ros:jazzy-desktop}, cài sẵn Gazebo Harmonic qua \texttt{ros\_gz}, \texttt{ros2\_control} cùng các bộ điều khiển chuẩn, các công cụ Xacro và phát trạng thái, rồi bổ sung bằng pip các thư viện Pinocchio, OSQP, NumPy, SciPy, Matplotlib và pytest. Bộ chứa chạy trên Windows $11$ qua WSL2 hoặc trực tiếp trên Linux; trên Windows, WSLg chuyển tiếp giao diện đồ họa của Gazebo và RViz2. Khi mở bộ chứa trong VS Code, không gian làm việc được biên dịch tự động ở lần tạo đầu tiên; khi dựng bằng dòng lệnh Docker, bước biên dịch được chạy thủ công. Sau khi dựng xong, quy trình kiểm tra cài đặt gồm nhập thử các thư viện số, kiểm tra phiên bản Gazebo và sự có mặt của các gói \gls{ros}, rồi chạy bộ kiểm thử của từng gói.
+
+\subsubsection{Nhật ký và phân tích}
+
+Mỗi chu kỳ điều khiển ghi một bản ghi JSONL (Bảng~\ref{tab:h-log}); mỗi cặp kịch bản--phương pháp có thêm một dòng tóm tắt trong tệp CSV. Bảng, hình, trị số p và khoảng tin cậy ở Chương~\ref{sec:experiments} được sinh lại hoàn toàn từ nhật ký thô bằng một tập lệnh phân tích duy nhất, không chỉnh tay, và phiên bản Python cùng các thư viện được ghi kèm mỗi bộ kết quả. Nhờ đó mọi con số trong báo cáo đều truy được đến một bản ghi thô.
+
+\begin{table}[H]
+\centering
+\caption{Các trường của bản ghi theo chu kỳ điều khiển.}
+\label{tab:h-log}
+\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{Nhóm} & \textbf{Trường} \\
+\midrule
+Định danh & Mã kịch bản, hạt giống, mã phương pháp, chỉ số bước, thời gian, nhãn đế đang hoạt động \\
+Trạng thái và lệnh & Vị trí, vận tốc, gia tốc khớp; mô-men lệnh \\
+Đại lượng đánh giá & Lực và mô-men tại ổ neo, sai số tư thế đầu mút, độ thao tác, giá trị suy biến nhỏ nhất, khoảng hở nhỏ nhất \\
+Bộ giải & Thời gian giải, cờ kích hoạt biến bù \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Trực quan hóa}
+
+RViz2 hiển thị cây hệ tọa độ, elip thao tác và đường đi của đầu mút trong lúc chạy; Foxglove Studio hiển thị đồ thị lực--mô-men tại ổ neo và các đại lượng điều khiển theo thời gian. Trực quan hóa chạy song song với Gazebo nhưng không tham gia vòng điều khiển, nên không ảnh hưởng đến số đo.
+
+\subsection{Giả định và giới hạn của mô hình mô phỏng}
+\label{subsec:h-limits}
+
+Những giả định dưới đây quyết định phạm vi hiệu lực của các kết luận ở chương sau. Mô hình là vật rắn: không có đàn hồi hộp giảm tốc, khe hở bánh răng hay ma sát khớp, nên mô-men tính được là mô-men động lực học thuần túy của khối lượng danh định. Ổ neo cứng và cố định, nên lực đo được là tải lên ổ neo chứ không phải phản ứng của một giàn đàn hồi. Phân bố khối lượng trong Bảng~\ref{tab:h-links} là giả định của đề tài và chỉ giữ đúng tổng khối lượng công bố; vì thế đề tài so sánh tương đối giữa các phương pháp trên cùng một mô hình, không dự đoán tải tuyệt đối của một robot cụ thể.
+
+Khi đối chiếu động lực học Pinocchio với số đo của Gazebo ở thí nghiệm E3, có ba nguồn chênh lệch cần để ý. Phía Pinocchio, lực và mô-men được tính bằng thuật toán Newton--Euler đệ quy (RNEA) từ vị trí, vận tốc đo được và gia tốc suy ra bằng cách lấy vi phân vận tốc đã làm trơn, nên sai số vi phân số và mô hình quán tính danh định có thể làm kết quả lệch đi; phía Gazebo, động lực học có ràng buộc được giải với khớp cố định tại ổ neo, bước vật lý một mili-giây và bộ điều khiển vị trí bám lệnh với một độ trễ nhỏ còn lại. Tiếp theo, cảm biến chỉ lấy mẫu ở một trăm lần mỗi giây, thưa hơn mười lần bước vật lý, nên các dao động nhanh trong quá độ khóa không được ghi đầy đủ; ngược lại, cảm biến không có nhiễu, nên sai khác không đến từ nhiễu đo. Cuối cùng, tham số bộ giải ràng buộc để mặc định như đã nói ở Bảng~\ref{tab:h-gz-world}. Một hạn chế khác nằm ở khâu khóa: \texttt{DetachableJoint} nối đầu kẹp với khâu tĩnh của giàn tại tư thế tương đối đang có, còn ổ cắm trong thế giới chỉ là dấu hiển thị, nên Gazebo không kiểm tra dung sai ghép nối bằng tiếp xúc; việc đưa đầu mút vào đúng dung sai trước khi gửi lệnh khóa thuộc phía bộ điều khiển. Đặc tả nhiệm vụ chấp nhận mức sai lệch căn quân phương (RMS), chuẩn hóa theo giá trị đỉnh của chuẩn lực hoặc mô-men tính bằng Pinocchio, không vượt một phần mười; nếu vượt, báo cáo sẽ phân tích nguyên nhân thay vì điều chỉnh tham số mô phỏng cho khớp với kết quả mong muốn.
+
+\subsection{Tóm tắt chương}
+\label{subsec:h-summary}
+
+Chương này đã đặc tả hệ thống thực hiện các phương pháp của Chương~\ref{sec:method}: một lõi tính toán nhanh dựa trên Pinocchio và OSQP cho thí nghiệm so sánh, một môi trường Gazebo Harmonic cho kiểm chứng vật lý, một mô hình \gls{urdf} đối xứng có giới hạn, khối lượng và quán tính khớp với đặc tả, một gói động học có bộ kiểm thử đồng nhất thức, cấu hình Gazebo với bước vật lý một mili-giây, cơ cấu khóa đầu kẹp, cảm biến lực--mô-men và điều khiển khớp đã được ghi rõ thông số, một giao diện vận hành có người trong vòng lặp để dạy điểm và duyệt trước quỹ đạo, và quy trình nhật ký cho phép tái lập mọi kết quả. Chương~\ref{sec:experiments} dùng hệ thống này để thực hiện các thí nghiệm E1 đến E3.

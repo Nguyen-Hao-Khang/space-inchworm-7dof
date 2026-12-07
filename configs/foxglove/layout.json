@@ -1,0 +1,53 @@
+{
+  "configById": {
+    "3D!1": {
+      "cameraState": {
+        "distance": 3.5,
+        "perspective": true,
+        "phi": 60,
+        "thetaOffset": 45
+      },
+      "followTf": "base_link",
+      "scene": {
+        "backgroundColor": "#1e222a"
+      },
+      "topics": {
+        "/robot_description": {
+          "visible": true
+        },
+        "/inchworm/markers": {
+          "visible": true
+        }
+      }
+    },
+    "Plot!force": {
+      "paths": [
+        { "value": "/inchworm/base_wrench.wrench.force.x", "enabled": true, "label": "Fx (N)" },
+        { "value": "/inchworm/base_wrench.wrench.force.y", "enabled": true, "label": "Fy (N)" },
+        { "value": "/inchworm/base_wrench.wrench.force.z", "enabled": true, "label": "Fz (N)" }
+      ],
+      "title": "Base Reaction Force (N)"
+    },
+    "Plot!torque": {
+      "paths": [
+        { "value": "/inchworm/base_wrench.wrench.torque.x", "enabled": true, "label": "Mx (Nm)" },
+        { "value": "/inchworm/base_wrench.wrench.torque.y", "enabled": true, "label": "My (Nm)" },
+        { "value": "/inchworm/base_wrench.wrench.torque.z", "enabled": true, "label": "Mz (Nm)" }
+      ],
+      "title": "Base Reaction Moment (Nm)"
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "layout": {
+    "direction": "row",
+    "first": "3D!1",
+    "second": {
+      "direction": "column",
+      "first": "Plot!force",
+      "second": "Plot!torque",
+      "splitPercentage": 50
+    },
+    "splitPercentage": 60
+  }
+}

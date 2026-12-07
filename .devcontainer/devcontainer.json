@@ -1,0 +1,31 @@
+{
+  "name": "space-inchworm-7dof (ROS 2 Jazzy + Gazebo Harmonic)",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "remoteUser": "ubuntu",
+  "workspaceFolder": "/workspaces/space-inchworm-7dof",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/space-inchworm-7dof,type=bind,consistency=cached",
+  "runArgs": [
+    "--network=host",
+    "--ipc=host",
+    "-e", "DISPLAY=${localEnv:DISPLAY}",
+    "-e", "WAYLAND_DISPLAY=${localEnv:WAYLAND_DISPLAY}",
+    "-e", "XDG_RUNTIME_DIR=/mnt/wslg/runtime-dir",
+    "-e", "PULSE_SERVER=/mnt/wslg/PulseServer",
+    "-e", "QT_X11_NO_MITSHM=1",
+    "-v", "/tmp/.X11-unix:/tmp/.X11-unix"
+  ],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-vscode.cpptools",
+        "ms-iot.vscode-ros",
+        "redhat.vscode-yaml"
+      ]
+    }
+  },
+  "postCreateCommand": "bash -c 'source /opt/ros/jazzy/setup.bash && cd /workspaces/space-inchworm-7dof/ros2_ws && colcon build --symlink-install'"
+}

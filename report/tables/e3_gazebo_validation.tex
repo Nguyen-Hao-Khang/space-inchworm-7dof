@@ -1,0 +1,25 @@
+\begin{table}[htbp]
+\centering
+\caption{Thí nghiệm E3: sai lệch căn quân phương chuẩn hóa (nRMS, theo giá trị đỉnh tính bằng Pinocchio) giữa lực--mô-men tại ổ neo tính bằng động lực học ngược và số đo của cảm biến sáu trục trong Gazebo Harmonic. Ngưỡng đạt của đặc tả là $10\%$ cho cả lực lẫn mô-men.}
+\label{tab:e3_gazebo_validation}
+\small
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Kịch bản} & \textbf{Lớp} & \textbf{Số bước} & \textbf{nRMS lực (\%)} & \textbf{nRMS mô-men (\%)} & \textbf{Kết luận} \\
+\midrule
+\texttt{planar\_seed\_000} & Phẳng & 3 & 18,4 & 13,2 & Không đạt \\
+\texttt{planar\_seed\_005} & Phẳng & 5 & 10,5 & 8,0 & Không đạt \\
+\texttt{planar\_seed\_010} & Phẳng & 5 & 10,2 & 7,9 & Không đạt \\
+\texttt{planar\_seed\_015} & Phẳng & 3 & 15,8 & 10,3 & Không đạt \\
+\texttt{transition\_90\_seed\_020} & Chuyển mặt $90^\circ$ & 2 & 12,8 & 12,9 & Không đạt \\
+\texttt{transition\_90\_seed\_025} & Chuyển mặt $90^\circ$ & 3 & 13,4 & 13,8 & Không đạt \\
+\texttt{transition\_90\_seed\_030} & Chuyển mặt $90^\circ$ & 3 & 6,5 & 6,1 & Đạt \\
+\texttt{cluttered\_seed\_040} & Địa hình chật & 3 & 15,2 & 9,7 & Không đạt \\
+\texttt{cluttered\_seed\_045} & Địa hình chật & 3 & 15,9 & 10,3 & Không đạt \\
+\texttt{cluttered\_seed\_050} & Địa hình chật & 3 & 16,2 & 9,9 & Không đạt \\
+\midrule
+Trung vị & & & 14,3 & 10,1 & \\
+Số kịch bản đạt ngưỡng & & & 1/10 & 5/10 & 1/10 \\
+\bottomrule
+\end{tabular}
+\end{table}

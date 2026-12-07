@@ -1,0 +1,11 @@
+scenario_id,scenario_class,n_steps,nrms_force_pct,nrms_moment_pct,pass
+planar_seed_000,planar,3,18.378,13.238,0
+planar_seed_005,planar,5,10.528,7.955,0
+planar_seed_010,planar,5,10.154,7.904,0
+planar_seed_015,planar,3,15.779,10.32,0
+transition_90_seed_020,transition_90,2,12.76,12.893,0
+transition_90_seed_025,transition_90,3,13.424,13.831,0
+transition_90_seed_030,transition_90,3,6.486,6.065,1
+cluttered_seed_040,cluttered,3,15.218,9.657,0
+cluttered_seed_045,cluttered,3,15.895,10.299,0
+cluttered_seed_050,cluttered,3,16.187,9.877,0

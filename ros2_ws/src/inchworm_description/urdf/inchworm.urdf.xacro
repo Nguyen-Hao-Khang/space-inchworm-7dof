@@ -1,0 +1,241 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="inchworm_7dof">
+
+  <!-- Reference parameters from docs/task-spec.md and docs/math-spec.md -->
+  <xacro:property name="PI" value="3.141592653589793"/>
+  <xacro:property name="PI_2" value="1.5707963267948966"/>
+
+  <xacro:property name="d_g" value="0.10"/>
+  <xacro:property name="L1" value="0.90"/>
+  <xacro:property name="L2" value="0.90"/>
+
+  <!-- Joint limits: +-170 deg (roll), +-160 deg (pitch), 1.133 rad/s, 368 Nm -->
+  <xacro:property name="roll_limit" value="2.9670597283903604"/>
+  <xacro:property name="pitch_limit" value="2.792526803190927"/>
+  <xacro:property name="vel_limit" value="1.133"/>
+  <xacro:property name="eff_limit" value="368.0"/>
+
+  <!-- Collision & visual radii -->
+  <xacro:property name="joint_radius" value="0.07"/>
+  <xacro:property name="tube_radius" value="0.06"/>
+  <xacro:property name="coll_radius" value="0.07"/>
+
+  <!-- Materials -->
+  <material name="grapple_a_blue">
+    <color rgba="0.12 0.45 0.85 1.0"/>
+  </material>
+  <material name="grapple_b_orange">
+    <color rgba="0.92 0.45 0.10 1.0"/>
+  </material>
+  <material name="joint_dark">
+    <color rgba="0.22 0.24 0.28 1.0"/>
+  </material>
+  <material name="tube_silver">
+    <color rgba="0.78 0.80 0.84 1.0"/>
+  </material>
+
+  <!-- Reusable spherical joint module link (4.0 kg, r = 0.07 m) -->
+  <xacro:macro name="joint_module_link" params="name">
+    <link name="${name}">
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <mass value="4.0"/>
+        <inertia ixx="0.00784" ixy="0.0" ixz="0.0" iyy="0.00784" iyz="0.0" izz="0.00784"/>
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${joint_radius}"/>
+        </geometry>
+        <material name="joint_dark"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${coll_radius}"/>
+        </geometry>
+      </collision>
+    </link>
+  </xacro:macro>
+
+  <!-- Reusable arm-tube link (12.0 kg: 4 kg module at origin + 8 kg tube along z in [-L, 0]) -->
+  <xacro:macro name="arm_tube_link" params="name length">
+    <link name="${name}">
+      <inertial>
+        <origin xyz="0 0 -0.30" rpy="0 0 0"/>
+        <mass value="12.0"/>
+        <inertia ixx="1.09504" ixy="0.0" ixz="0.0" iyy="1.09504" iyz="0.0" izz="0.02224"/>
+      </inertial>
+      <!-- Joint module sphere at origin -->
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${joint_radius}"/>
+        </geometry>
+        <material name="joint_dark"/>
+      </visual>
+      <!-- Structural tube spanning z in [-length, 0] -->
+      <visual>
+        <origin xyz="0 0 ${-length / 2.0}" rpy="0 0 0"/>
+        <geometry>
+          <cylinder radius="${tube_radius}" length="${length}"/>
+        </geometry>
+        <material name="tube_silver"/>
+      </visual>
+      <!-- Capsule collision (cylinder + endpoint spheres, radius 0.07 m) -->
+      <collision>
+        <origin xyz="0 0 ${-length / 2.0}" rpy="0 0 0"/>
+        <geometry>
+          <cylinder radius="${coll_radius}" length="${length}"/>
+        </geometry>
+      </collision>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${coll_radius}"/>
+        </geometry>
+      </collision>
+      <collision>
+        <origin xyz="0 0 ${-length}" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${coll_radius}"/>
+        </geometry>
+      </collision>
+    </link>
+  </xacro:macro>
+
+  <!-- Base link {A}: End-A grapple (fixed 3.0 kg, z points into arm) -->
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="3.0"/>
+      <inertia ixx="0.00588" ixy="0.0" ixz="0.0" iyy="0.00588" iyz="0.0" izz="0.00588"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 ${d_g / 2.0}" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${joint_radius}" length="${d_g}"/>
+      </geometry>
+      <material name="grapple_a_blue"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${d_g / 2.0}" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${coll_radius}" length="${d_g}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- Joint 1: roll (z_A), origin S = (0, 0, d_g) -->
+  <joint name="joint_1" type="revolute">
+    <parent link="base_link"/>
+    <child link="link_1"/>
+    <origin xyz="0 0 ${d_g}" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-roll_limit}" upper="${roll_limit}" effort="${eff_limit}" velocity="${vel_limit}"/>
+  </joint>
+  <xacro:joint_module_link name="link_1"/>
+
+  <!-- Joint 2: pitch (y_A at zero config), origin S -->
+  <joint name="joint_2" type="revolute">
+    <parent link="link_1"/>
+    <child link="link_2"/>
+    <origin xyz="0 0 0" rpy="${-PI_2} 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-pitch_limit}" upper="${pitch_limit}" effort="${eff_limit}" velocity="${vel_limit}"/>
+  </joint>
+  <xacro:joint_module_link name="link_2"/>
+
+  <!-- Joint 3: roll (z_A at zero config), origin E = (0, -L1, 0) in frame 2 -->
+  <joint name="joint_3" type="revolute">
+    <parent link="link_2"/>
+    <child link="link_3"/>
+    <origin xyz="0 ${-L1} 0" rpy="${PI_2} 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-roll_limit}" upper="${roll_limit}" effort="${eff_limit}" velocity="${vel_limit}"/>
+  </joint>
+  <xacro:arm_tube_link name="link_3" length="${L1}"/>
+
+  <!-- Joint 4: pitch (y_A at zero config), origin E -->
+  <joint name="joint_4" type="revolute">
+    <parent link="link_3"/>
+    <child link="link_4"/>
+    <origin xyz="0 0 0" rpy="${-PI_2} 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-pitch_limit}" upper="${pitch_limit}" effort="${eff_limit}" velocity="${vel_limit}"/>
+  </joint>
+  <xacro:joint_module_link name="link_4"/>
+
+  <!-- Joint 5: roll (z_A at zero config), origin W = (0, -L2, 0) in frame 4 -->
+  <joint name="joint_5" type="revolute">
+    <parent link="link_4"/>
+    <child link="link_5"/>
+    <origin xyz="0 ${-L2} 0" rpy="${PI_2} 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-roll_limit}" upper="${roll_limit}" effort="${eff_limit}" velocity="${vel_limit}"/>
+  </joint>
+  <xacro:arm_tube_link name="link_5" length="${L2}"/>
+
+  <!-- Joint 6: pitch (y_A at zero config), origin W -->
+  <joint name="joint_6" type="revolute">
+    <parent link="link_5"/>
+    <child link="link_6"/>
+    <origin xyz="0 0 0" rpy="${-PI_2} 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-pitch_limit}" upper="${pitch_limit}" effort="${eff_limit}" velocity="${vel_limit}"/>
+  </joint>
+  <xacro:joint_module_link name="link_6"/>
+
+  <!-- Joint 7: roll (z_A at zero config), origin W -->
+  <joint name="joint_7" type="revolute">
+    <parent link="link_6"/>
+    <child link="link_7"/>
+    <origin xyz="0 0 0" rpy="${PI_2} 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-roll_limit}" upper="${roll_limit}" effort="${eff_limit}" velocity="${vel_limit}"/>
+  </joint>
+
+  <!-- Link 7: 4 kg module at origin + 3 kg tip grapple at (0, 0, d_g) -->
+  <link name="link_7">
+    <inertial>
+      <origin xyz="0 0 0.04285714285714286" rpy="0 0 0"/>
+      <mass value="7.0"/>
+      <inertia ixx="0.030862857142857144" ixy="0.0" ixz="0.0" iyy="0.030862857142857144" iyz="0.0" izz="0.01372"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="${joint_radius}"/>
+      </geometry>
+      <material name="joint_dark"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 ${d_g / 2.0}" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${joint_radius}" length="${d_g}"/>
+      </geometry>
+      <material name="grapple_b_orange"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${d_g / 2.0}" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${coll_radius}" length="${d_g}"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="${coll_radius}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- Tool fixed frame {B}: End-B grapple interface, z_B points back into arm -->
+  <joint name="tool_fixed" type="fixed">
+    <parent link="link_7"/>
+    <child link="tip_link"/>
+    <origin xyz="0 0 ${d_g}" rpy="${PI} 0 0"/>
+  </joint>
+  <link name="tip_link"/>
+
+</robot>

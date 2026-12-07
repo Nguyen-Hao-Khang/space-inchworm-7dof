@@ -1,0 +1,186 @@
+\section{Cơ sở lý thuyết và công trình liên quan}
+\label{sec:background}
+
+Chương này trình bày các kiến thức nền cần cho phần còn lại của báo cáo và tổng quan các công trình liên quan. Mục~\ref{subsec:method-review} nêu cách khảo sát. Các Mục~\ref{subsec:space-robots} và~\ref{subsec:inchworm} đặt bài toán trong bối cảnh robot không gian và robot di chuyển trên giàn. Các Mục~\ref{subsec:kinematics} đến~\ref{subsec:qp} trình bày động học, điều khiển không gian rỗng, động lực học với phản lực đế và điều khiển toàn thân dựa trên \gls{qp}. Mục~\ref{subsec:planning} xét lập kế hoạch đường đi và bước đi trên giàn, Mục~\ref{subsec:tools} mô tả công cụ tính toán, và Mục~\ref{subsec:positioning} xác định vị trí của đề tài.
+
+\subsection{Phương pháp khảo sát}
+\label{subsec:method-review}
+
+Khảo sát được thực hiện bằng cách truy vấn giao diện lập trình của Crossref và arXiv, kết hợp tìm kiếm web để phát hiện thêm tài liệu, quanh bốn chủ đề: robot sâu đo và cánh tay tự di động trên giàn, robot trôi tự do cùng bài toán nhiễu đế, điều khiển dư thừa bậc tự do và điều khiển toàn thân dựa trên quy hoạch toàn phương, và lập kế hoạch đường đi trên giàn. Ngoài ra, tài liệu gốc của các thư viện trong ngăn xếp phần mềm cũng được thu thập. Một tài liệu được giữ lại khi là bài báo tạp chí hoặc hội nghị có mã DOI phân giải được, là sách có DOI, hoặc là bản in trước arXiv có mã xác định, và có nội dung liên quan đến ít nhất một chủ đề trên. Tài liệu quảng cáo, bằng sáng chế và luận án không được dùng làm bằng chứng khoa học; riêng bảng thông số của GITAI chỉ được dùng làm nguồn tham số cho robot tham chiếu.
+
+Tập kết quả gồm sáu mươi hai tài liệu, trong đó phần lớn có DOI và bốn tài liệu là bản in trước arXiv; thông tin thư mục của từng tài liệu đã được đối chiếu với bản ghi của Crossref hoặc arXiv. Vì khảo sát không truy vấn trực tiếp các cơ sở dữ liệu của nhà xuất bản như IEEE Xplore, ScienceDirect, Scopus hay Web of Science, mọi nhận định trong chương này về việc một loại công trình \emph{không} xuất hiện chỉ có giá trị trong phạm vi tập tài liệu đã thu thập.
+
+\subsection{Robot không gian và thao tác trên quỹ đạo}
+\label{subsec:space-robots}
+
+Robot thao tác trên quỹ đạo được phân loại theo cách gắn với đế. Moosavian và Papadopoulos tổng quan về mô hình hóa động lực học, lập kế hoạch và điều khiển robot bay tự do trong không gian \cite{moosavian2007free}. Trong lớp bài toán này thường phân biệt robot bay tự do (\emph{free-flying}), trong đó động cơ đẩy của vệ tinh chủ hoạt động, với robot trôi tự do (\emph{free-floating}), trong đó đế không được điều khiển và phản ứng với chuyển động của cánh tay theo bảo toàn động lượng \cite{dubowsky1993kinematics}. Với đế trôi tự do, chuyển động của cánh tay làm thay đổi cả vị trí và tư thế của vệ tinh chủ. Umetani và Yoshida đưa ra Jacobian tổng quát, tích hợp bảo toàn động lượng vào quan hệ giữa vận tốc khớp và vận tốc đầu mút \cite{umetani1989resolved}. Papadopoulos và Dubowsky phân tích bản chất của các thuật toán điều khiển cho cánh tay trôi tự do, khác với cánh tay đế cố định \cite{papadopoulos1991nature}; Dubowsky và Papadopoulos thống nhất động học, động lực học và điều khiển của cả hai lớp hệ \cite{dubowsky1993kinematics}.
+
+Các thí nghiệm bay thực tế, tiêu biểu là thao tác phản lực bằng không trên vệ tinh thử nghiệm ETS-VII \cite{yoshida2001zero}, đã kiểm chứng các lớp bài toán này. Yoshida tổng kết thành tựu của robot không gian \cite{yoshida2009achievements}, và các hướng công nghệ phục vụ dịch vụ trên quỹ đạo được khảo sát trong \cite{floresabad2014review}. Aghili xét điều phối cánh tay và tư thế đế khi bắt và triệt tiêu quay của vệ tinh không hợp tác \cite{aghili2009coordination}.
+
+Robot sâu đo thuộc lớp thứ ba: đế \emph{bám cứng} vào kết cấu. Phản lực không làm đế dịch chuyển mà truyền thành lực và mô-men vào ổ neo. Đây là điểm khác cơ bản so với các công trình nêu trên và là cơ sở để chọn lực tại ổ neo làm chỉ tiêu chính của đề tài.
+
+\subsection{Robot sâu đo và di chuyển trên giàn}
+\label{subsec:inchworm}
+
+Ý tưởng cánh tay tự di động trên giàn xuất hiện từ đầu thập niên 1990. Xu và Ueno xây dựng mô hình động học, động lực học và đề xuất cách điều khiển độc lập với cấu hình cho một cánh tay tự di động trên giàn, được kiểm chứng trên một mô hình thí nghiệm năm bậc tự do thu nhỏ \cite{xu1994modeling,xu1992control}. Nechyba và Xu phát triển SM$^2$, gồm di chuyển tự động và điều khiển từ xa trên giàn trạm vũ trụ \cite{nechyba1994sm,nechyba1995human}. Hai đầu bám luân phiên là đặc điểm chung của các hệ này, và robot sâu đo IN2 của GITAI, với bảy bậc tự do và chiều dài hai mét, là một sản phẩm thương mại thuộc lớp đó \cite{gitai2023in2}.
+
+Nhánh nghiên cứu robot leo giàn mặt đất đã phát triển nhiều bộ lập kế hoạch. Chen và cộng sự đề xuất lập kế hoạch nhiều lớp cho robot hai chân leo giàn \cite{chen2016multi}; Zhu và cộng sự lập kế hoạch quỹ đạo một bước không va chạm trong giàn không gian \cite{zhu2016single}; Gu và cộng sự tối ưu dãy điểm kẹp không va chạm, cực tiểu số bước leo và xét độ thao tác tại điểm chuyển kẹp \cite{gu2018optimal}; Zhu và cộng sự mở rộng sang đường leo ba chiều tối ưu trên tường \cite{zhu2021planning}; Peidro và cộng sự phân tích động học ngược cho robot leo lai dư thừa \cite{peidro2015inverse}. Dai và cộng sự dùng các thuật toán tối ưu kiểu bầy đàn để tìm đường cho robot tế bào trong giàn quỹ đạo \cite{dai2020spatial,dai2023three}; Chen và cộng sự mô hình hóa và lập kế hoạch cho robot hai chân leo trên giàn không gian \cite{chen2022modelling}.
+
+Hướng liên quan gần đây gồm cánh tay đa chi di chuyển được cho ứng dụng không gian, kèm bộ lập kế hoạch lấy mẫu với ràng buộc tiếp xúc \cite{hoffman2023design}, bộ lập kế hoạch lai cho robot nhiều tay thực hiện thao tác kết hợp di chuyển trên quỹ đạo \cite{rodriguez2024hybrid}, lập kế hoạch cho giàn có cấu trúc thay đổi \cite{liu2021motion}, robot thao tác di động cộng tác leo giàn để trang bị cho kết cấu giàn \cite{merila2026climbing} và robot ReachBot dùng cần mở rộng để thao tác và di chuyển bằng bám \cite{schneider2021reachbot,chen2024locomotion}. Bảng~\ref{tab:inchworm-works} tóm tắt trọng tâm của các công trình chính.
+
+\begin{table}[H]
+\centering
+\caption{Tóm tắt các công trình về di chuyển trên giàn và robot di chuyển bằng bám.}
+\label{tab:inchworm-works}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{3.6cm}X}
+\toprule
+\textbf{Công trình} & \textbf{Đối tượng} & \textbf{Trọng tâm nội dung} \\
+\midrule
+Xu và Ueno \cite{xu1994modeling} & Cánh tay tự di động $5$ bậc tự do (mô hình $1/3$) & Mô hình động học, động lực học, điều khiển độc lập với cấu hình \\
+Nechyba và Xu \cite{nechyba1994sm,nechyba1995human} & SM$^2$ trên giàn trạm vũ trụ & Di chuyển tự động và điều khiển từ xa \\
+Peidro và cộng sự \cite{peidro2015inverse} & Robot leo lai dư thừa & Phân tích động học ngược \\
+Chen và cộng sự \cite{chen2016multi} & Robot leo hai chân trên giàn & Lập kế hoạch nhiều lớp \\
+Zhu và cộng sự \cite{zhu2016single} & Robot leo hai chân trong giàn không gian & Quỹ đạo một bước không va chạm \\
+Gu và cộng sự \cite{gu2018optimal} & Robot leo hai chân, môi trường giàn phức tạp & Dãy điểm kẹp, cực tiểu số bước, xét độ thao tác tại điểm chuyển kẹp \\
+Dai và cộng sự \cite{dai2020spatial,dai2023three} & Robot tế bào trong giàn quỹ đạo & Tìm đường bằng tối ưu kiểu bầy đàn \\
+Hoffman và cộng sự \cite{hoffman2023design} & Cánh tay đa chi di chuyển được & Thiết kế, kiểm chứng, lập kế hoạch lấy mẫu với ràng buộc tiếp xúc \\
+Rodríguez và cộng sự \cite{rodriguez2024hybrid} & Robot nhiều tay trên quỹ đạo & Bộ lập kế hoạch lai cho thao tác kết hợp di chuyển \\
+Schneider và cộng sự \cite{schneider2021reachbot} & ReachBot (cần mở rộng) & Thao tác di động quy mô lớn bằng robot nhỏ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trong tập tài liệu thu thập được, các bộ lập kế hoạch cho robot leo giàn tối ưu số bước, độ dài đường, hoặc chỉ số hình học, kể cả độ thao tác tại điểm chuyển kẹp \cite{gu2018optimal}. Tóm tắt của các công trình này không nêu lực hoặc mô-men tại ổ neo như một chỉ số của lập kế hoạch. Nhận định này sẽ được dùng ở Mục~\ref{subsec:positioning}, kèm các hạn chế đã nêu ở Mục~\ref{subsec:method-review}.
+
+\subsection{Động học của cánh tay nối tiếp}
+\label{subsec:kinematics}
+
+Phần tổng quan trên cho thấy bài toán sâu đo nằm ở giao điểm của nhiều nhánh nghiên cứu. Để so sánh các nhánh đó trên cùng một ngôn ngữ, trước hết cần nhắc lại cách mô tả hình học và vận tốc của một cánh tay nối tiếp, vì mọi bộ giải của đề tài đều xây dựng trên chúng.
+
+\paragraph{Động học thuận.} Với chuỗi $n$ khớp quay, thông số Denavit--Hartenberg (\gls{dh}) dạng cải biên của Craig mô tả phép biến đổi giữa hai hệ tọa độ liên tiếp bằng
+\begin{equation}
+  {}^{i-1}\mathbf{T}_i = R_x(\alpha_{i-1})\,\mathrm{Tr}_x(a_{i-1})\,R_z(\theta_i)\,\mathrm{Tr}_z(d_i),
+  \label{eq:dh}
+\end{equation}
+và tư thế đầu mút là tích $\mathbf{T}_{0n}(\mathbf{q})=\prod_{i=1}^{n}{}^{i-1}\mathbf{T}_i$ nhân với phép biến đổi dụng cụ. Bài toán \gls{fk} cho giá trị này từ $\mathbf{q}$; bài toán \gls{ik} tìm $\mathbf{q}$ ứng với một tư thế đầu mút cho trước.
+
+\paragraph{Jacobian.} Vận tốc đầu mút $\mathbf{V}=(\mathbf{v};\boldsymbol{\omega})\in\mathbb{R}^6$ liên hệ với vận tốc khớp qua Jacobian hình học:
+\begin{equation}
+  \mathbf{V} = \mathbf{J}(\mathbf{q})\,\dot{\mathbf{q}}.
+  \label{eq:jacobian}
+\end{equation}
+Cột thứ $i$ của Jacobian không gian là vít (\emph{screw}) của khớp $i$ biểu diễn trong hệ cơ sở. Hai dạng thường dùng là Jacobian không gian (vận tốc biểu diễn trong hệ đế) và Jacobian thân (biểu diễn trong hệ đầu mút), liên hệ với nhau qua ma trận liên hợp $\mathrm{Ad}_{\mathbf{T}}$ của $\mathbf{T}_{0n}$.
+
+\paragraph{Độ thao tác.} Yoshikawa định nghĩa độ thao tác
+\begin{equation}
+  w(\mathbf{q})=\sqrt{\det\!\big(\mathbf{J}(\mathbf{q})\mathbf{J}(\mathbf{q})^{T}\big)},
+  \label{eq:manip}
+\end{equation}
+bằng thể tích elip vận tốc, triệt tiêu tại điểm kỳ dị \cite{yoshikawa1985manipulability}. Vì Jacobian pha trộn đơn vị chiều dài và góc, giá trị của $w$ phụ thuộc đơn vị chiều dài chọn cho các hàng tịnh tiến; đề tài dùng $w$ cùng giá trị suy biến nhỏ nhất của Jacobian đã chuẩn hóa đơn vị (Chương~\ref{sec:experiments}).
+
+\paragraph{Nghịch đảo gần kỳ dị.} Nghịch đảo giả $\mathbf{J}^{\dagger}$ cho vận tốc khớp rất lớn khi gần kỳ dị. Phương pháp bình phương tối thiểu có giảm chấn (\gls{dls}) thay bằng
+\begin{equation}
+  \dot{\mathbf{q}}=\mathbf{J}^{T}\big(\mathbf{J}\mathbf{J}^{T}+\lambda^{2}\mathbf{I}\big)^{-1}\mathbf{V}^{*},
+  \label{eq:dls}
+\end{equation}
+đánh đổi sai số bám lấy tính ổn định \cite{wampler1986manipulator,nakamura1986inverse}. Hệ số $\lambda$ thường được tăng dần theo độ gần kỳ dị, ví dụ theo $w$; Chiaverini trình bày điều khiển động học ưu tiên tác vụ bền với kỳ dị cho thời gian thực \cite{chiaverini1997singularity}. Phương pháp này là cơ sở của bộ giải M1 và M2 trong đề tài.
+
+\subsection{Dư thừa bậc tự do và điều khiển không gian rỗng}
+\label{subsec:nullspace}
+
+Động học ngược cho một tư thế đầu mút xác định chỉ giải quyết được một phần bài toán khi cánh tay có nhiều khớp hơn mức tác vụ đòi hỏi. Phần dư đó là tài nguyên: cánh tay có thể đổi dáng mà đầu mút vẫn đứng yên, giống như người giữ yên bàn tay trong khi xoay khuỷu. Về mặt toán học, khi số khớp $n$ lớn hơn số chiều tác vụ $m$, tồn tại những chuyển động khớp không làm đổi tư thế đầu mút. Cánh tay bảy khớp thực hiện tác vụ sáu chiều có không gian rỗng của $\mathbf{J}$ với đúng một chiều ở cấu hình tổng quát, và nghiệm tổng quát của phương trình vận tốc là
+\begin{equation}
+  \dot{\mathbf{q}}=\mathbf{J}^{\dagger}\mathbf{V}^{*}+\big(\mathbf{I}-\mathbf{J}^{\dagger}\mathbf{J}\big)\dot{\mathbf{q}}_{0},
+  \label{eq:nullspace}
+\end{equation}
+với $\dot{\mathbf{q}}_{0}$ tùy ý. Liégeois chọn $\dot{\mathbf{q}}_{0}$ theo gradient của một hàm mục tiêu để tối ưu cấu hình trong khi vẫn thực hiện tác vụ \cite{liegeois1977automatic}. Hàm mục tiêu thường dùng gồm độ thao tác $w(\mathbf{q})$ \cite{yoshikawa1985manipulability}, khoảng cách đến giới hạn khớp, và khoảng cách đến vật cản; Maciejewski và Klein dùng dư thừa để tránh vật cản trong môi trường thay đổi \cite{maciejewski1985obstacle}.
+
+Khi có nhiều mục tiêu, Nakamura và cộng sự đề xuất điều khiển ưu tiên tác vụ, trong đó tác vụ phụ chỉ được thực hiện trong không gian rỗng của tác vụ chính \cite{nakamura1987task}; Siciliano và Slotine tổng quát hóa cho nhiều tác vụ ưu tiên theo thứ tự \cite{siciliano1991general}. Hạn chế của dạng này là ưu tiên chặt: tác vụ phụ chỉ có độ tự do còn lại sau tác vụ chính, và các giới hạn dạng bất đẳng thức (giới hạn khớp, khoảng hở) khó biểu diễn trực tiếp. Với cánh tay $7$ bậc tự do, độ tự do còn lại chỉ là một vô hướng. Hạn chế này dẫn tới các khung dựa trên \gls{qp} ở Mục~\ref{subsec:qp}.
+
+\subsection{Động lực học và phản lực tại đế}
+\label{subsec:dynamics}
+
+Các phương pháp ở mục trước chỉ dùng quan hệ hình học giữa vận tốc khớp và vận tốc đầu mút. Để nói về lực tại ổ neo, cần thêm quán tính của các khâu: cánh tay càng nặng và càng tăng tốc gấp thì ổ neo càng phải chịu nhiều tải. Mục này nhắc lại mô hình động lực học của cánh tay nối tiếp rồi chỉ ra cách đọc lực tại đế từ định luật bảo toàn động lượng.
+
+\paragraph{Phương trình chuyển động.} Với đế cố định trong hệ quán tính và $g=0$,
+\begin{equation}
+  \mathbf{M}(\mathbf{q})\ddot{\mathbf{q}}+\mathbf{h}(\mathbf{q},\dot{\mathbf{q}})=\boldsymbol{\tau}+\mathbf{J}_s(\mathbf{q})^{T}\,\mathbf{w}_{\mathrm{tip}},
+  \label{eq:dynamics}
+\end{equation}
+trong đó $\mathbf{M}$ là ma trận quán tính, $\mathbf{h}$ gồm các số hạng Coriolis và ly tâm, và $\mathbf{w}_{\mathrm{tip}}$ là lực và mô-men môi trường tác dụng lên đầu mút. Thuật toán Newton--Euler đệ quy (\gls{rnea}) tính $\boldsymbol{\tau}$ từ $(\mathbf{q},\dot{\mathbf{q}},\ddot{\mathbf{q}})$ với độ phức tạp tỉ lệ thuận với số khâu \cite{luh1980line}; Featherstone trình bày đại số không gian (\emph{spatial algebra}) và các thuật toán động lực học vật rắn tương ứng \cite{featherstone2008rigid}. Đạo hàm giải tích của các thuật toán này, cần để tính gradient, được xây dựng trong \cite{carpentier2018analytical}.
+
+\paragraph{Phản lực tại đế.} Định luật Newton--Euler cho cả hệ nêu rằng tổng các ngoại lực quanh gốc của hệ quán tính bằng tốc độ thay đổi động lượng. Với robot bám ổ neo cố định, ngoại lực gồm lực từ ổ neo và lực tại đầu mút (không có trọng lực), nên
+\begin{equation}
+  \mathbf{w}_{\mathrm{base}}+\mathbf{w}_{\mathrm{tip}}=\dot{\mathbf{h}}=\mathbf{A}(\mathbf{q})\ddot{\mathbf{q}}+\dot{\mathbf{A}}(\mathbf{q})\dot{\mathbf{q}},
+  \label{eq:momentum}
+\end{equation}
+với $\mathbf{h}=\mathbf{A}(\mathbf{q})\dot{\mathbf{q}}$ là động lượng không gian về gốc hệ đế và $\mathbf{A}\in\mathbb{R}^{6\times n}$ là ma trận động lượng. Trong chuyển động tự do ($\mathbf{w}_{\mathrm{tip}}=\mathbf{0}$), $\mathbf{w}_{\mathrm{base}}$ là hàm affine của gia tốc khớp. Đây là cơ sở để đưa phản lực vào bài toán \gls{qp} dưới dạng hàm mục tiêu toàn phương theo $\ddot{\mathbf{q}}$ (Chương~\ref{sec:method}).
+
+\paragraph{Không gian rỗng phản lực.} Với đế trôi tự do, không gian rỗng phản lực (\gls{rns}) là nhân của ma trận ghép quán tính giữa đế và cánh tay: gia tốc khớp trong nhân này không gây nhiễu cho đế \cite{nenchev2013reaction}. Nenchev và cộng sự phân tích hệ tàu vũ trụ và cánh tay dư thừa bay tự do \cite{nenchev1992analysis}. Cách tiếp cận RNS được phát triển cho cánh tay gắn trên cấu trúc đàn hồi \cite{nenchev1999reaction}, phân tích va chạm \cite{nenchev1999impact} và được kiểm chứng bằng chuyến bay (thao tác phản lực bằng không trên ETS-VII) \cite{yoshida2001zero}. Các biến thể dựa trên tối ưu hóa nhằm giảm nhiễu đế gồm điều khiển theo mô-men phản lực cho robot trôi tự do dư thừa \cite{jin2017reaction}, lập kế hoạch đường tối ưu giảm nhiễu đế \cite{wei2016optimal}, tối ưu quỹ đạo hai tay máy \cite{xie2019compensation} và lập kế hoạch có xét phản lực cho robot hai tay trôi tự do \cite{zhou2026base}.
+
+Với chuỗi bám neo, đối tượng tương tự là nhân của $\mathbf{A}$. Với $\mathrm{rank}\,\mathbf{A}=6$ ở cấu hình tổng quát và $n=7$, nhân có số chiều một. Vì vậy phản lực bằng không và bám chính xác tác vụ sáu chiều đòi hỏi $12$ phương trình cho $7$ ẩn và nói chung không đồng thời thỏa mãn; đề tài xử lý phản lực bằng hàm mục tiêu có trọng số (Chương~\ref{sec:method}).
+
+\subsection{Điều khiển toàn thân dựa trên quy hoạch toàn phương}
+\label{subsec:qp}
+
+Điều khiển không gian rỗng truyền thống xử lý các mục tiêu theo thứ tự ưu tiên cứng, và khó diễn tả giới hạn dạng bất đẳng thức. Để cân bằng đồng thời nhiều mục tiêu và tuân thủ các giới hạn vật lý, cộng đồng robot người máy chuyển sang đặt bài toán điều khiển dưới dạng quy hoạch toàn phương ở mỗi chu kỳ.
+
+Khung toán học của điều khiển toàn thân (\emph{whole-body control}) bắt nguồn từ hình thức không gian tác vụ của Khatib \cite{khatib1987unified}. Với ràng buộc bất đẳng thức, Kanoun và cộng sự tổng quát hóa khung ưu tiên tác vụ cho các tác vụ dạng bất đẳng thức bằng \gls{qp} \cite{kanoun2011kinematic}, Mansard và cộng sự tích hợp ràng buộc một phía vào ngăn xếp tác vụ \cite{mansard2009unified}, và Escande và cộng sự đưa ra quy hoạch toàn phương phân cấp (\gls{hqp}) cho sinh chuyển động người máy theo thời gian thực \cite{escande2014hierarchical}. Saab và cộng sự phát triển sinh chuyển động động lực học toàn thân dưới tiếp xúc cứng và ràng buộc một phía \cite{saab2013dynamic}, còn Bouyarmane và Kheddar nghiên cứu điều khiển nhiều tác vụ theo trọng số dưới dạng \gls{qp} \cite{bouyarmane2018weight}.
+
+Dạng tổng quát của bài toán ở mỗi chu kỳ điều khiển là
+\begin{equation}
+  \min_{\mathbf{x}}\ \tfrac12\mathbf{x}^{T}\mathbf{P}\mathbf{x}+\mathbf{c}^{T}\mathbf{x}\quad\text{với}\quad \mathbf{l}\le\mathbf{C}\mathbf{x}\le\mathbf{u},
+  \label{eq:qp}
+\end{equation}
+trong đó $\mathbf{P}\succeq\mathbf{0}$; tác vụ, tư thế ưu tiên và phản lực xuất hiện như các số hạng toàn phương, còn giới hạn khớp, vận tốc, mô-men và khoảng hở là ràng buộc tuyến tính. Để đảm bảo bài toán luôn có nghiệm, ràng buộc mềm được thêm biến bù phạt trọng số lớn. Hai bộ giải được đưa vào kiến trúc: OSQP, dựa trên phương pháp phân tách toán tử ADMM, có khởi động ấm \cite{stellato2020osqp}, và ProxQP, dựa trên phương pháp Lagrangian tăng cường gần kề, được thiết kế cho robot \cite{bambade2025proxqp}.
+
+Các khung nêu trên được phát triển chủ yếu cho người máy và cánh tay có đế cố định. Trong tập tài liệu thu thập được, chưa có công trình nào đặt lực và mô-men tại ổ neo của chuỗi đổi đế làm số hạng của \gls{qp} ở mỗi chu kỳ điều khiển.
+
+\subsection{Lập kế hoạch đường đi và bước đi trên giàn}
+\label{subsec:planning}
+
+Bộ giải mức khớp chỉ quyết định cách cánh tay đi từ ổ neo này sang ổ neo kia; việc chọn ổ neo nào để đi tới thuộc về lớp lập kế hoạch, và lựa chọn đó quyết định tư thế mà bộ giải phải xử lý ở bước sau. Lập kế hoạch cho robot di chuyển trên giàn thường được tách thành các lớp. Lớp toàn cục chọn dãy ổ neo; đây là bài toán đường đi ngắn nhất trên đồ thị, giải được bằng thuật toán Dijkstra khi mọi trọng số không âm. Lớp cục bộ lập quỹ đạo trong một bước. Chen và cộng sự và Zhu và cộng sự dùng cách tiếp cận nhiều lớp và lập kế hoạch lấy mẫu cho từng bước \cite{chen2016multi,zhu2016single}; Gu và cộng sự đưa độ thao tác tại điểm chuyển kẹp vào bài toán chọn điểm kẹp \cite{gu2018optimal}.
+
+Các bộ lập kế hoạch lấy mẫu như RRT-Connect \cite{kuffner2000rrt} và thư viện OMPL \cite{sucan2012open} là công cụ thông dụng cho lớp cục bộ khi không gian cấu hình bị ràng buộc bởi va chạm. Đối với chuỗi đổi đế, cấu hình cuối của một bước chính là cấu hình đầu của bước sau sau khi đảo thứ tự khớp; do đó trạng thái của bộ lập kế hoạch toàn cục cần chứa cả thông tin tư thế dư thừa tại ổ neo. Đề tài dùng đồ thị trạng thái gồm ổ neo, hướng tiếp cận và góc xoay khuỷu (\emph{swivel}) (Chương~\ref{sec:method}), với chi phí cạnh kết hợp độ dài bước, độ thao tác nhỏ nhất dọc đường đi, hành trình khớp và khoảng hở.
+
+\subsection{Công cụ tính toán và mô phỏng}
+\label{subsec:tools}
+
+Các phương pháp trên cần một lõi tính toán đủ nhanh để chạy trong chu kỳ điều khiển và một bộ mô phỏng đủ trung thực để kiểm chứng. Thư viện Pinocchio đáp ứng yêu cầu thứ nhất nhờ cài đặt hiệu quả các thuật toán động học và động lực học vật rắn kèm đạo hàm giải tích \cite{carpentier2019pinocchio}. Phía mô phỏng, \gls{ros} cung cấp phần mềm trung gian \cite{macenski2022robot} cùng lớp điều khiển khớp \texttt{ros2\_control}, còn Gazebo là bộ mô phỏng vật lý mã nguồn mở dùng cho nhiều robot \cite{koenig2004design}. Lý do chọn từng thành phần được ghi trong quyết định kiến trúc của dự án và được trình bày ở Chương~\ref{sec:hardware}.
+
+Hai công cụ khác chỉ đóng vai trò phụ trợ. Phần mở rộng tùy chọn về định vị bằng thị giác dựa trên hệ dấu AprilTag \cite{olson2011apriltag,wang2016apriltag} và điều khiển servo thị giác theo vị trí \cite{chaumette2006visual}. Về thống kê, các so sánh ghép cặp giữa các phương pháp dùng phép kiểm định hạng dấu Wilcoxon \cite{wilcoxon1945individual}.
+
+\subsection{Định vị đề tài và khoảng trống nghiên cứu}
+\label{subsec:positioning}
+
+Bảng~\ref{tab:positioning} so sánh các nhóm công trình theo các tiêu chí gắn với bài toán của đề tài. Các ô ghi ``không nêu'' nghĩa là nội dung không xuất hiện trong tiêu đề hoặc tóm tắt của các công trình thuộc nhóm đó trong tập tài liệu thu thập, chứ không khẳng định công trình chưa từng đề cập.
+
+\begin{table}[H]
+\centering
+\caption{So sánh các nhóm công trình với đề tài.}
+\label{tab:positioning}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Nhóm công trình} & \textbf{Loại đế} & \textbf{Phản lực đế là mục tiêu} & \textbf{Lập kế hoạch bước trên giàn} \\
+\midrule
+Jacobian tổng quát, \gls{rns} \cite{umetani1989resolved,nenchev1992analysis,nenchev2013reaction} & Trôi tự do & Có (nhiễu tư thế đế) & Không \\
+Tối ưu quỹ đạo giảm nhiễu đế \cite{wei2016optimal,xie2019compensation,jin2017reaction,zhou2026base} & Trôi tự do & Có & Không \\
+\gls{rns} trên cấu trúc đàn hồi \cite{nenchev1999reaction} & Gắn trên cấu trúc đàn hồi & Có & Không \\
+Lập kế hoạch cho robot leo giàn \cite{chen2016multi,zhu2016single,gu2018optimal,dai2023three} & Bám giàn & Không nêu & Có \\
+\gls{qp} toàn thân \cite{kanoun2011kinematic,escande2014hierarchical,saab2013dynamic,bouyarmane2018weight} & Người máy, đế cố định hoặc nổi & Lực tiếp xúc nằm trong ràng buộc và biến & Không \\
+\textbf{Đề tài} & Bám giàn, đổi đế luân phiên & Có (lực và mô-men tại ổ neo) & Có \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Từ bảng so sánh, có thể rút ra ba khoảng trống trong phạm vi tập tài liệu đã nêu ở Mục~\ref{subsec:method-review}. Khoảng trống thứ nhất thuộc về mô hình: các mô tả động học thu thập được đều lập riêng cho từng robot và từng pha của bước đi, trong khi với cấu hình đối xứng, một hàm động học thuận duy nhất đủ cho cả hai đế. Đề tài phát biểu điều này thành một mệnh đề và kiểm chứng nó bằng số (Chương~\ref{sec:method}).
+
+Khoảng trống thứ hai thuộc về mục tiêu. Phản lực đã được đưa vào điều khiển cho đế trôi tự do và cho cánh tay trên cấu trúc đàn hồi, còn các bộ lập kế hoạch trên giàn lại tối ưu số bước và các chỉ số hình học. Chưa có công trình nào trong tập thu thập đặt lực và mô-men tại ổ neo vào hàm mục tiêu của cả điều khiển lẫn lập kế hoạch bước đi cho robot sâu đo, và đây là chỗ đề tài tập trung.
+
+Khoảng trống thứ ba thuộc về quy kết. Một phương pháp tích hợp thường gộp nhiều thành phần, ở đây là dạng bài toán \gls{qp}, số hạng phản lực và bộ lập kế hoạch bước đi, nên khi kết quả tốt hơn khó biết thành phần nào đáng được ghi công. Vì vậy đề tài chạy thêm hai biến thể M3-R0 và M3-SH trên cùng kịch bản để tách riêng đóng góp của từng thành phần.
+
+\subsection{Tóm tắt chương}
+
+Chương này đã đặt bài toán sâu đo bám giàn giữa ba nhánh nghiên cứu: điều khiển phản lực cho robot không gian trôi tự do, lập kế hoạch cho robot leo giàn, và điều khiển toàn thân dựa trên \gls{qp}. Mỗi nhánh cung cấp một phần của lời giải, nhưng trong phạm vi khảo sát chưa có công trình ghép cả ba cho chuỗi đổi đế bám neo. Chương~\ref{sec:method} xây dựng phần ghép này.

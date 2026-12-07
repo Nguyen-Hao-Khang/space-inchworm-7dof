@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IN2-7DOF Studio — Symmetric 7-Axis Space Inchworm Digital Twin</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="theme-studio">
+  <!-- Top Industrial Robot Control Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="status-led online" id="connLed" title="Controller Link Online"></span>
+      <div class="brand-text">
+        <strong>IN2-7DOF STUDIO</strong>
+        <span class="subtitle">Symmetric 7-Axis Space Inchworm</span>
+      </div>
+    </div>
+
+    <div class="scene-switcher" title="Switch 3D Environment and Task Job">
+      <label for="sceneSelect">SCENE</label>
+      <select id="sceneSelect">
+        <option value="scene1">1. Orbital Solar Tower Assembly</option>
+        <option value="scene2">2. Station Tool-Change &amp; Service</option>
+        <option value="scene3">3. Industrial Teach &amp; Calibration</option>
+      </select>
+    </div>
+
+    <div class="ctrl-cluster">
+      <div class="segmented" id="modeSegmented">
+        <button class="seg-btn active" data-mode="TEACH">TEACH</button>
+        <button class="seg-btn" data-mode="DRY-RUN">DRY-RUN</button>
+        <button class="seg-btn" data-mode="PLAY">PLAY</button>
+      </div>
+
+      <div class="speed-box" title="Motion Speed Override (10% - 100%)">
+        <span>SPEED</span>
+        <input type="range" id="speedSlider" min="10" max="100" step="5" value="65" />
+        <strong id="speedVal">65%</strong>
+      </div>
+
+      <div class="cam-group">
+        <button class="cam-btn active" data-cam="iso">ISO</button>
+        <button class="cam-btn" data-cam="front">FRONT</button>
+        <button class="cam-btn" data-cam="side">SIDE</button>
+        <button class="cam-btn" data-cam="top">TOP</button>
+        <button class="cam-btn" data-cam="follow">TCP</button>
+        <button id="themeBtn" class="cam-btn" title="Toggle Studio / Orbital Theme">ORBIT</button>
+      </div>
+    </div>
+
+    <div class="safety-cluster">
+      <button id="servoBtn" class="state-btn enabled">ENABLE: ON</button>
+      <button id="resetBtn" class="state-btn">RESET</button>
+      <button id="estopBtn" class="estop-btn">E-STOP</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left: 3D CAD Digital Twin Viewport (>= 70% width) -->
+    <section class="viewport-pane">
+      <div id="canvasContainer" class="canvas-container"></div>
+
+      <!-- Floating Top-Left Telemetry Chips -->
+      <div class="hud-overlay top-left">
+        <div class="hud-chip">
+          <span class="chip-label">ENV</span>
+          <strong id="hudEnv" class="chip-val cyan">ORBITAL 0-G</strong>
+        </div>
+        <div class="hud-chip">
+          <span class="chip-label">BASE</span>
+          <strong id="hudBase" class="chip-val green">End-A @ TR1</strong>
+        </div>
+        <div class="hud-chip">
+          <span class="chip-label">GRIPPER</span>
+          <strong id="hudTool" class="chip-val cyan">OPEN (Released)</strong>
+        </div>
+        <div class="hud-chip">
+          <span class="chip-label">w(q)</span>
+          <strong id="hudManip" class="chip-val">0.000</strong>
+        </div>
+        <div class="hud-chip warn-chip" id="hudWarning" style="display:none;"></div>
+      </div>
+
+      <!-- Floating Bottom-Left Signature Demo & Cycle Bar -->
+      <div class="hud-overlay bottom-left">
+        <button id="signatureDemoBtn" class="signature-btn">
+          &#9654; RUN SIGNATURE DEMO: Climb Solar Tower &rarr; Grasp Cube &rarr; Mount Bay
+        </button>
+        <div class="cycle-strip">
+          <span id="hudDemoPhase">Ready — Jog robot or run Signature Demo</span>
+          <span id="hudCycleStats">Steps: 0 | Cycle: 0.0 s | State: OPEN</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Dockable Control & Teach Pendant -->
+    <aside class="pendant-pane">
+      <nav class="tab-bar">
+        <button class="tab-btn active" data-tab="jog">JOG &amp; AXES</button>
+        <button class="tab-btn" data-tab="program">TEACH / JOB</button>
+        <button class="tab-btn" data-tab="telemetry">TELEMETRY</button>
+      </nav>
+
+      <!-- TAB 1: JOG & AXES -->
+      <div class="tab-content active" id="tab-jog">
+        <div class="sub-tabs">
+          <button class="jog-mode-btn active" data-jog="JOINT">JOINT (J1–J7)</button>
+          <button class="jog-mode-btn" data-jog="CARTESIAN">CARTESIAN</button>
+          <button class="jog-mode-btn" data-jog="SWIVEL">SWIVEL &phi;</button>
+        </div>
+
+        <!-- JOINT JOG (Panthera-HT Style) -->
+        <div class="jog-panel active" id="jog-JOINT">
+          <div class="quick-pose-row">
+            <button id="homePoseBtn" class="mini-btn">Home</button>
+            <button id="zeroPoseBtn" class="mini-btn">Zero</button>
+            <button id="approachPortBtn" class="mini-btn accent" title="Approach nearest graspable port within 80 mm">Approach Port</button>
+            <button id="snapAnchorBtn" class="mini-btn accent" title="Approach nearest structural socket">Snap Socket</button>
+          </div>
+          <div id="jointSliders" class="sliders-list"></div>
+        </div>
+
+        <!-- CARTESIAN JOG -->
+        <div class="jog-panel" id="jog-CARTESIAN">
+          <div class="step-select">
+            <label>Step Increment</label>
+            <select id="cartStep">
+              <option value="0.01">10 mm / 2°</option>
+              <option value="0.04" selected>40 mm / 5°</option>
+              <option value="0.08">80 mm / 10°</option>
+            </select>
+          </div>
+          <div id="cartButtons" class="cart-grid"></div>
+        </div>
+
+        <!-- SWIVEL NULL-SPACE JOG -->
+        <div class="jog-panel" id="jog-SWIVEL">
+          <p class="hint">
+            7-DOF Kinematic Redundancy: rotates elbow swivel <strong>&phi;</strong> around the shoulder&ndash;wrist axis while holding the free grapple 6-DOF pose strictly fixed.
+          </p>
+          <div class="swivel-card">
+            <div class="swivel-head">
+              <span>Elbow Swivel &phi;</span>
+              <strong id="swivelVal">0.0°</strong>
+            </div>
+            <input type="range" id="swivelSlider" min="-150" max="150" step="1" value="0" />
+            <div class="btn-row">
+              <button id="swivelMinus" class="mini-btn">&minus;15°</button>
+              <button id="swivelCenter" class="mini-btn">0°</button>
+              <button id="swivelPlus" class="mini-btn">+15°</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- END-EFFECTOR STATE MACHINE & BASE SWAP PANEL -->
+        <div class="action-card">
+          <div class="ee-status-row">
+            <span class="chip-label">EE STATE</span>
+            <span id="eeStateBadge" class="ee-badge open">OPEN (Released)</span>
+          </div>
+          <div class="action-meta">
+            <span>Nearest Port: <strong id="nearestPort">--</strong></span>
+            <span>Nearest Socket: <strong id="nearestAnchor">--</strong></span>
+          </div>
+          <div class="btn-row">
+            <button id="graspBtn" class="grasp-btn">GRASP / HOLD</button>
+            <button id="releaseBtn" class="release-btn" disabled>RELEASE</button>
+          </div>
+          <button id="swapBaseBtn" class="primary-btn">SWAP BASE (End-A &harr; End-B)</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: TEACH / JOB PROGRAMMING -->
+      <div class="tab-content" id="tab-program">
+        <div class="demo-grid">
+          <label class="section-label">Active Scene Job Presets</label>
+          <button id="loadSignatureJob" class="demo-btn featured">Load Scene Signature Demo</button>
+          <div class="btn-row">
+            <button id="loadSwivelJob" class="demo-btn">Null-Space Swivel</button>
+            <button id="dryRunCheckBtn" class="demo-btn">Ghost Dry-Run</button>
+          </div>
+        </div>
+
+        <div class="teach-grid">
+          <button id="teachPointBtn" class="primary-btn">+ PT</button>
+          <button id="addGraspBtn" class="mini-btn">+ GRASP</button>
+          <button id="addReleaseBtn" class="mini-btn">+ REL</button>
+          <button id="addSwapBtn" class="mini-btn">+ SWAP</button>
+        </div>
+
+        <div class="step-controls">
+          <button id="bwdBtn" class="mini-btn">&laquo; BWD</button>
+          <button id="fwdBtn" class="mini-btn">FWD &raquo;</button>
+          <button id="runJobBtn" class="state-btn enabled">PLAY</button>
+          <button id="stopJobBtn" class="mini-btn">STOP</button>
+          <button id="clearJobBtn" class="mini-btn">CLR</button>
+        </div>
+
+        <div id="dryRunBanner" class="dryrun-banner">Dry-Run: Ready</div>
+        <div id="jobList" class="job-list"></div>
+
+        <div class="io-row">
+          <button id="exportJobBtn" class="mini-btn">Export JSON</button>
+          <label class="mini-btn file-label">
+            Import JSON
+            <input type="file" id="importJobInput" accept=".json" hidden />
+          </label>
+        </div>
+      </div>
+
+      <!-- TAB 3: LIVE TELEMETRY -->
+      <div class="tab-content" id="tab-telemetry">
+        <div class="telem-card">
+          <h4>Free-Tip TCP Pose (Active Base Frame)</h4>
+          <div class="telem-grid" id="tcpPoseGrid"></div>
+        </div>
+
+        <div class="telem-card">
+          <h4>End-Effector &amp; Docking Envelopes</h4>
+          <div class="metric-row">
+            <span>State Machine</span>
+            <strong id="telEeState">OPEN (Released)</strong>
+          </div>
+          <div class="metric-row">
+            <span>Claw Engagement</span>
+            <strong id="telClawPct">0%</strong>
+          </div>
+          <div class="metric-row">
+            <span>Nearest Port Dist (&lt;80 mm)</span>
+            <strong id="telPortDist">--</strong>
+          </div>
+          <div class="metric-row">
+            <span>Nearest Socket Dist</span>
+            <strong id="telSocketDist">--</strong>
+          </div>
+        </div>
+
+        <div class="telem-card">
+          <h4>Manipulability &amp; Conditioning</h4>
+          <div class="metric-row">
+            <span>Yoshikawa w(q) / &sigma;_min</span>
+            <strong id="telManip">0.000 / 0.000</strong>
+          </div>
+          <div class="bar-track"><div id="manipBar" class="bar-fill"></div></div>
+          <div class="metric-row">
+            <span>Kinematic Status</span>
+            <strong id="telStatus">NOMINAL</strong>
+          </div>
+        </div>
+
+        <div class="telem-card">
+          <div class="card-header">
+            <h4>Base Reaction Estimator</h4>
+            <label class="toggle-label">
+              <input type="checkbox" id="reactionAwareToggle" checked />
+              Reaction-Aware QP
+            </label>
+          </div>
+          <div class="metric-row">
+            <span>Est. Force ||F_base||</span>
+            <strong id="telForce">0.0 N</strong>
+          </div>
+          <div class="bar-track"><div id="forceBar" class="bar-fill warn"></div></div>
+          <div class="metric-row">
+            <span>Est. Moment ||M_base||</span>
+            <strong id="telMoment">0.0 Nm</strong>
+          </div>
+          <div class="bar-track"><div id="momentBar" class="bar-fill warn"></div></div>
+        </div>
+
+        <div class="telem-card">
+          <h4>Controller Event &amp; Interlock Log</h4>
+          <div id="eventLog" class="event-log"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
