@@ -9,6 +9,14 @@ The repository combines:
 
 ---
 
+## Demo Video
+
+Watch the 3D Digital Twin & Teach Pendant walkthrough covering all three scenes (orbital tower assembly, station tool-changing, 7-DOF null-space swivel, and interactive Teach/Dry-Run programming):
+
+https://github.com/user-attachments/assets/c58304e0-5ee6-408d-902c-f8e7ba99da86
+
+---
+
 ## Try the 3D Demo in 30 Seconds (No Docker Required)
 
 Anyone can run the interactive 3D simulation and Teach Pendant directly on Windows, macOS, or Linux using only Python 3 and a web browser.
