@@ -1,66 +1,86 @@
-# 7-DOF Symmetric Modular Space Inchworm Robot (`space-inchworm-7dof`)
+# 7-DOF Symmetric Modular Space Inchworm Robot
 
-Base-swapping kinematics, reaction-aware null-space trajectory optimization (OSQP), 3D truss gait planning, ROS 2 Jazzy + Gazebo Harmonic zero-gravity simulation, and a 1-click Web 3D Digital Twin & Industrial Teach Pendant for a symmetric 7-DOF dual-grapple space inchworm robot (anchored to GITAI IN2 specifications: 2.0 m reach, 50 kg mass, 368 Nm continuous torque).
+A complete robotics engineering project implementing a **7-DOF symmetric dual-grapple space inchworm robot** (2.0 m reach, 50 kg mass, 368 Nm continuous torque, modeled after the GITAI IN2 platform).
 
-- **Full Course Research Report (PDF):** [`report/report.pdf`](report/report.pdf) *(Vietnamese LaTeX source in [`report/`](report/))*
-- **1-Click Web 3D Digital Twin & Teach Pendant:** [`web_demo/RUN_WEB_DEMO.bat`](web_demo/RUN_WEB_DEMO.bat) *(runs directly in any modern browser, no Docker required)*
-
----
-
-## Key Features & Verified Results
-
-1. **Bidirectional Base-Swapping Kinematics (`E1`):** Exact reversal identity ($\mathbf{q}' = \mathbf{P}\mathbf{q}$) verified across **10,000** random configurations at machine precision (`max_T_prod_err = 1.11e-15`, `max_tip_pos_err = 1.22e-15 m`, `max_jacobian_res = 1.54e-15`).
-2. **Reaction-Aware Null-Space QP Control & 3D Truss Gait Planning (`E2`):** Automated benchmark across **60 seeded 3D truss scenarios × 5 methods (300 runs)** comparing `M1` (DLS baseline), `M2` (manipulability null-space), `M3` (reaction-aware QP + manipulability-aware Dijkstra gait), `M3-R0` ($w_R = 0$ ablation), and `M3-SH` (shortest-hop ablation):
-   - **90.0%** overall docking success (**100%** cluttered, **95%** planar).
-   - **55.1%–59.0%** reduction in median peak base reaction force on 90° corner transitions (`192.1 N → 78.8 N` vs `M1`, `175.3 N → 78.8 N` vs `M2`; paired Wilcoxon Holm $p < 3 \times 10^{-7}$).
-   - **1.55 ms** mean QP solve time (< 10 ms budget for 100 Hz real-time control).
-3. **Zero-G Physics Validation (`E3`):** Headless **Gazebo Harmonic** simulation with `DetachableJoint` dual grapples, `ros2_control`, and 6-axis force/torque sensors evaluated across **10 stratified scenarios** (`6.5%–18.4%` force nRMS, `6.1%–13.8%` moment nRMS).
-4. **Web 3D Digital Twin & Industrial Teach Pendant (`web_demo/`):**
-   - Articulated 7-DOF mechanical CAD visualization (all 7 roll/pitch revolute actuators).
-   - **3 Interactive Scenes:** (1) *Orbital Solar Tower Assembly (0-G)*, (2) *Space Station Maintenance & Tool-Changing (0-G)*, and (3) *Industrial Teach & Calibration Cell (1-G Earth Lab)*.
-   - **Real-Time 3D Solid-Body Collision Guard** (0 collisions verified across all 3 signature demo trajectories) and **Physical Grasp / Hold / Release** state machine (`< 80 mm` docking interlock).
-   - Full industrial workflow: `TEACH` / `DRY-RUN` (Ghost Robot + Green/Red path preview) / `PLAY`, `JOINT` / `CARTESIAN` / `SWIVEL φ` (null-space) jogging, `SWAP BASE`, and JSON job export/import.
+The repository combines:
+1. **Interactive Web 3D Digital Twin & Industrial Teach Pendant** (`web_demo/`) — runs in any browser with **1 click** (no Docker or ROS installation needed).
+2. **Full Industrial Simulation & Control Stack** (`ros2_ws/`) — ROS 2 Jazzy, Gazebo Harmonic (zero-gravity physics with dual detachable grapples and 6-axis force/torque sensors), Pinocchio rigid-body dynamics, and real-time OSQP quadratic programming.
+3. **Complete Technical Report (PDF)** — [`report/report.pdf`](report/report.pdf) *(Vietnamese LaTeX source in [`report/`](report/))*.
 
 ---
 
-## Quick Start 1: Run the 3D Web Demo & Teach Pendant (1-Click, No Docker)
+## Try the 3D Demo in 30 Seconds (No Docker Required)
 
-### Windows
-Double-click **`web_demo/RUN_WEB_DEMO.bat`** — it starts a local Python HTTP server on port `8080` and automatically opens `http://localhost:8080` in your browser.
+Anyone can run the interactive 3D simulation and Teach Pendant directly on Windows, macOS, or Linux using only Python 3 and a web browser.
 
-### macOS / Linux / Any Terminal
+### Step 1: Download the Project
+Clone with Git (or click **Code → Download ZIP** on GitHub and extract):
 ```bash
-cd web_demo
-python3 -m http.server 8080
+git clone https://github.com/Nguyen-Hao-Khang/space-inchworm-7dof.git
+cd space-inchworm-7dof
 ```
-Open **`http://localhost:8080`** in Chrome, Edge, or Firefox.
 
-### How to Use the Demo
-1. **Run Built-In Demos:** Select any of the 3 scenes in the top `SCENE` dropdown and click **`▶ RUN SIGNATURE DEMO`** (bottom-left).
-2. **Manual 7-DOF Jogging & Null-Space Showcase:** In `TEACH` mode (right panel → `JOG & AXES`), switch between `JOINT (J1–J7)`, `CARTESIAN`, and `SWIVEL φ` (rotates the elbow while locking the free end-effector in 6-DOF).
-3. **Teach & Program a Custom Job:** Open `TEACH / JOB` → click `CLR` → jog to waypoints and click `+ TEACH PT`, `+ GRASP`, `+ RELEASE`, or `+ SWAP` → switch to `DRY-RUN` to inspect the Ghost Robot & Green/Red collision preview → switch to `PLAY` and click `RUN`.
-4. **Verify 3D Collision Engine (Optional, requires Node.js):**
-   ```bash
-   node web_demo/verify_collisions.mjs
-   ```
+### Step 2: Launch the 3D Digital Twin
+- **Windows:** Double-click **`web_demo/RUN_WEB_DEMO.bat`**. Your default browser will open automatically at `http://localhost:8080`.
+- **macOS / Linux / Terminal:**
+  ```bash
+  cd web_demo
+  python3 -m http.server 8080
+  ```
+  Then open **`http://localhost:8080`** in Chrome, Edge, or Firefox.
+
+### Step 3: Explore the 3 Interactive Demo Scenes
+Use the **`SCENE`** selector in the top toolbar, then click **`▶ RUN SIGNATURE DEMO`** (bottom-left):
+1. **Orbital Solar Tower Assembly (Zero-G):** The robot climbs a vertical modular solar tower by swapping its anchored base (`End-A ↔ End-B`), docks within 80 mm of a staged solar-panel module, latches it physically, lifts it clear of the tower, and mounts it onto the top bay.
+2. **Station Maintenance & Automatic Tool-Changing (Zero-G):** Demonstrates single-arm productivity—the robot steps onto the truss, picks up a rotary **Nut-Runner Driver** from the tool rack, tightens panel fasteners, returns the driver to its bay, and switches to an **Optical Inspection Camera** to scan the completed work.
+3. **Industrial Teach & Calibration Cell (Earth 1-G Workbench):** A precision laboratory bench with calibration datum cones, a safety obstacle post, and gravity enabled (releasing the calibration block in mid-air drops it naturally onto the bench). Ideal for hands-on jogging, teaching, and 7-DOF null-space testing.
+
+### Step 4: Try Manual Control & Teaching (Teach Pendant)
+- **Jog all 7 revolute joints:** In `TEACH` mode (`JOG & AXES` tab), use `JOINT (J1–J7)` sliders, `CARTESIAN` step buttons, or **`SWIVEL φ`** (rotates the elbow around the shoulder–wrist axis while keeping the free end-effector locked in 6-DOF).
+- **3D Collision Guard & Physical Grasp Interlock:** Attempting to drive the arm into the floor, tower, bench, or obstacle post is automatically blocked with a red collision highlight. `GRASP` only engages when the free grapple is within 80 mm of a valid object port.
+- **Teach & Run a Custom Program:** Open the `TEACH / JOB` tab → click `CLR` → jog to desired poses and record them with `+ TEACH PT`, `+ GRASP`, `+ RELEASE`, or `+ SWAP` → switch to **`DRY-RUN`** to preview the Ghost Robot and Green/Red collision-checked path → switch to **`PLAY`** and click **`RUN`** (programs can also be saved/loaded as JSON files).
+
+*(Optional)* Verify the 3D collision engine from the command line (requires Node.js):
+```bash
+node web_demo/verify_collisions.mjs
+```
 
 ---
 
-## Quick Start 2: Full ROS 2 Jazzy + Gazebo Harmonic Stack & Benchmarks
+## Key Engineering Highlights & Benchmark Results
+
+- **Exact Base-Swapping Symmetry:** Reversing the active base (`End-A ↔ End-B`) reduces to exact joint-order reversal, verified across **10,000 random configurations** with numerical error on the order of `1e-15`.
+- **Reaction-Aware Null-Space Optimization (300 Benchmark Runs):** Evaluated across **60 seeded 3D truss scenarios** (planar, 90-degree corner transitions, and cluttered obstacles) comparing standard damped least-squares IK, manipulability-only null-space control, and the proposed reaction-aware quadratic programming (QP) controller:
+  - **90.0%** overall docking success rate (**100%** in cluttered scenes, **95%** in planar scenes).
+  - **55%–59% reduction** in median peak base reaction force on 90-degree corner transitions (`192.1 N → 78.8 N` vs. standard IK baseline).
+  - **1.55 ms** average QP solve time per cycle—well within the 10 ms budget for 100 Hz industrial control.
+- **Zero-Gravity Physics Cross-Validation:** Evaluated across **10 distinct scenarios** in headless **Gazebo Harmonic** with 6-axis force/torque sensors and detachable grapple joints (`6.5%–18.4%` force nRMS and `6.1%–13.8%` moment nRMS against Pinocchio inverse dynamics).
+
+---
+
+## Full ROS 2 Jazzy + Gazebo Harmonic Setup (Docker)
+
+If you want to run the ROS 2 packages, Gazebo physics simulation, unit tests, or reproduce the full benchmark suite, use the included Docker environment.
 
 ### Prerequisites
-- Docker Desktop (Windows 11 WSL2) or Docker Engine (Linux).
-- *(Optional)* VS Code with the **Dev Containers** extension.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows 11 WSL2 / macOS) or Docker Engine (Linux).
 
-### 1. Build the Reproducible Container
+### 1. Build the Container Image
+From the repository root (`space-inchworm-7dof/`):
 ```bash
 docker build -t space-inchworm-7dof:jazzy -f .devcontainer/Dockerfile .
 ```
 
-### 2. Launch Container & Build ROS 2 Workspace
+### 2. Start the Container and Build the ROS 2 Workspace
+Linux / macOS / WSL2:
 ```bash
 docker run -it --rm -v "$(pwd)":/workspaces/space-inchworm-7dof space-inchworm-7dof:jazzy bash
 ```
+Windows PowerShell:
+```powershell
+docker run -it --rm -v "${PWD}:/workspaces/space-inchworm-7dof" space-inchworm-7dof:jazzy bash
+```
+
 Inside the container:
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -75,50 +95,47 @@ python3 /workspaces/space-inchworm-7dof/scripts/verify_math_spec.py
 pytest /workspaces/space-inchworm-7dof/ros2_ws/src/inchworm_kinematics /workspaces/space-inchworm-7dof/ros2_ws/src/inchworm_planner
 ```
 
-### 4. Launch Gazebo Harmonic Zero-G Simulation
+### 4. Launch Gazebo Harmonic Simulation
 ```bash
 ros2 launch inchworm_gazebo sim_truss.launch.py headless:=true
 ```
-*(Set `headless:=false` with X11/WSLg forwarding for the Gazebo GUI).*
+*(Use `headless:=false` with X11/WSLg display forwarding to open the Gazebo GUI).*
 
-### 5. Reproduce Benchmarks (E1–E3) & Report Figures/Tables
+### 5. Reproduce Benchmarks and Report Figures/Tables
 ```bash
 cd /workspaces/space-inchworm-7dof
 python3 experiments/run_benchmark.py --only all --workers 8
 python3 experiments/analyze_results.py
 ```
 
-For detailed container, GUI passthrough, and troubleshooting notes, see [`docs/getting-started.md`](docs/getting-started.md).
+For GUI forwarding (WSLg/X11) and VS Code Dev Container instructions, see [`docs/getting-started.md`](docs/getting-started.md).
 
 ---
 
-## Repository Layout
+## Repository Structure
 
 ```text
 space-inchworm-7dof/
-├── .devcontainer/           # ROS 2 Jazzy + Gazebo Harmonic + Pinocchio + OSQP Dockerfile
-├── configs/                 # Frozen QP weights, RViz2 & Foxglove layouts
-├── docs/                    # Project plan, task spec, math spec, literature matrix, Gazebo notes
-├── experiments/             # 80 seeded 3D scenarios, E1–E3 runners, statistical analysis & results
+├── web_demo/                # 1-click Web 3D Digital Twin, 3 demo scenes & Teach Pendant
 ├── report/                  # Complete Vietnamese LaTeX report + compiled report/report.pdf
 ├── ros2_ws/src/
-│   ├── inchworm_description/  # Symmetric 7-DOF URDF/Xacro & RViz display launch
-│   ├── inchworm_kinematics/   # Pinocchio FK/IK, base-swapping transform, RNEA wrench solver
-│   ├── inchworm_planner/      # M1 (DLS), M2 (Null-space), M3 (Reaction-aware QP + Gait planner)
-│   ├── inchworm_control/      # ros2_control config & base-swapping finite-state machine
-│   ├── inchworm_gazebo/       # Zero-G Gazebo Harmonic worlds, DetachableJoint & FT sensors
+│   ├── inchworm_description/  # Symmetric 7-DOF URDF/Xacro model & RViz launch
+│   ├── inchworm_kinematics/   # Pinocchio FK/IK, base-swapping transform & RNEA dynamics
+│   ├── inchworm_planner/      # Baseline IK, null-space & reaction-aware QP + 3D gait planner
+│   ├── inchworm_control/      # ros2_control configuration & base-swapping state machine
+│   ├── inchworm_gazebo/       # Zero-G Gazebo Harmonic world, detachable joints & FT sensors
 │   └── inchworm_perception/   # Fiducial visual-servoing package scaffold
-├── scripts/                 # Standalone math-spec numerical verifier
-└── web_demo/                # 1-click Web 3D Digital Twin, 3-Scene Demo & Teach Pendant
+├── experiments/             # 80 seeded 3D scenarios, benchmark runners, analysis scripts & CSV results
+├── configs/                 # Tuned controller weights, RViz2 & Foxglove layouts
+├── docs/                    # Architecture notes, math specification, literature review & setup guide
+├── scripts/                 # Standalone kinematic/dynamic verification script
+└── .devcontainer/           # Reproducible ROS 2 Jazzy + Gazebo Harmonic Dockerfile
 ```
 
-## Documentation
+## Additional Documentation
 
-- [Compiled Research Report (PDF)](report/report.pdf)
-- [Getting Started Guide](docs/getting-started.md)
-- [Project Plan](docs/project-plan.md)
-- [Task Specification (v1.0)](docs/task-spec.md)
-- [Mathematical Specification](docs/math-spec.md)
-- [Literature Matrix](docs/literature-matrix.md)
-- [Gazebo Runtime Notes](docs/gazebo-runtime-notes.md)
-- [ADR 0001: Robotics Stack](docs/adr/0001-robotics-stack.md)
+- **Compiled Research Report (PDF):** [`report/report.pdf`](report/report.pdf)
+- **Detailed Installation & Container Guide:** [`docs/getting-started.md`](docs/getting-started.md)
+- **Mathematical Formulation & Derivations:** [`docs/math-spec.md`](docs/math-spec.md)
+- **Gazebo Simulation & Control Notes:** [`docs/gazebo-runtime-notes.md`](docs/gazebo-runtime-notes.md)
+- **Literature Review Matrix:** [`docs/literature-matrix.md`](docs/literature-matrix.md)
